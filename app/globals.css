@@ -61,6 +61,7 @@
   --color-warning: var(--warning);
   --color-bad: var(--bad);
   --color-unassigned: var(--unassigned);
+  --color-scheduled: var(--scheduled);
 }
 
 :root {
@@ -103,6 +104,8 @@
   --warning: #ed990e;
   --bad: #e62c2c;
   --unassigned: oklch(0.708 0 0);
+  /* App: scheduled Gantt bars use the OK colour on this branch */
+  --scheduled: var(--ok);
 }
 
 .dark {
