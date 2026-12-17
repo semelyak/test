@@ -138,7 +138,7 @@ export function LoadGrid({
                                 ? "bg-foreground/15"
                                 : pct > 85
                                   ? "bg-warning/25"
-                                  : "bg-ok/20"
+                                  : "bg-scheduled/20"
                             )}
                             style={{ width: `${fill * 100}%` }}
                           />

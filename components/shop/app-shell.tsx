@@ -33,7 +33,7 @@ const WORK_MIN_PX = 420
 
 /** The chat floats as one white sheet on the canvas: separation by value, not borders. */
 const CHAT_SHEET =
-  "flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-2xl bg-card shadow-[0_1px_2px_rgb(0_0_0/0.04),0_12px_32px_-16px_rgb(0_0_0/0.10)] dark:shadow-none"
+  "flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-[22px] bg-card shadow-[0_1px_2px_rgb(0_0_0/0.04),0_12px_32px_-16px_rgb(0_0_0/0.10)] dark:shadow-none"
 
 export function AppShell() {
   const wide = useMediaQuery("(min-width: 1024px)")
@@ -105,8 +105,9 @@ function Header() {
   const { setPaletteOpen, recheckErp } = useShop.getState()
   return (
     <header className="flex items-center gap-3 px-4 pt-3 pb-2">
-      <div className="flex size-8 shrink-0 items-center justify-center rounded-[10px] bg-primary text-primary-foreground">
-        <IconSparkles className="size-4" />
+      <div className="dusk-mesh relative flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-[10px] text-white">
+        <span aria-hidden className="grain absolute inset-0 opacity-25 mix-blend-overlay" />
+        <IconSparkles className="relative size-4" />
       </div>
       <div className="min-w-0 flex-1">
         <h1 className="font-heading text-[15px] leading-5 font-semibold tracking-tight">

@@ -20,6 +20,7 @@ export function WidgetFrame({
   menu,
   meta,
   place = "board",
+  bare = false,
   className,
   children,
 }: {
@@ -29,40 +30,44 @@ export function WidgetFrame({
   /** Small, quiet status beside the menu, e.g. "Updated just now". */
   meta?: React.ReactNode
   place?: Place
+  /** No surface: the header sits on the canvas above its own cards (board bento). */
+  bare?: boolean
   className?: string
   children: React.ReactNode
 }) {
-  const raised = place === "board"
+  const raised = place === "board" && !bare
   return (
     <section
       className={cn(
         "@container min-w-0",
-        raised
-          ? "rounded-2xl bg-card p-5 shadow-[0_1px_2px_rgb(0_0_0/0.03)] dark:shadow-none"
-          : "rounded-xl bg-background p-4",
+        bare
+          ? ""
+          : raised
+            ? "rounded-[22px] bg-card p-5 shadow-[0_1px_2px_rgb(0_0_0/0.03)] dark:shadow-none"
+            : "rounded-2xl bg-background p-4 dark:bg-background/50",
         className
       )}
     >
       <header
-        className={cn("flex items-start gap-3", raised ? "mb-4" : "mb-3")}
+        className={cn(
+          "flex items-center gap-3",
+          bare ? "mb-3 px-1" : raised ? "mb-4" : "mb-3"
+        )}
       >
-        <div className="min-w-0 flex-1">
-          <h3
-            className={cn(
-              "truncate font-heading leading-5 font-medium tracking-tight",
-              raised ? "text-[15px]" : "text-sm"
-            )}
-          >
-            {title}
-          </h3>
-          {subtitle && (
-            <p className="mt-0.5 truncate text-xs text-muted-foreground">
-              {subtitle}
-            </p>
+        {/* Two-tone header: the title in ink, its range in a quieter tone (Ron). */}
+        <h3
+          className={cn(
+            "min-w-0 flex-1 truncate font-heading leading-5 tracking-tight",
+            raised || bare ? "text-base" : "text-sm"
           )}
-        </div>
+        >
+          <span className="font-medium">{title}</span>
+          {subtitle && (
+            <span className="text-muted-foreground"> · {subtitle}</span>
+          )}
+        </h3>
         {meta && (
-          <span className="mt-0.5 hidden shrink-0 text-xs text-muted-foreground/80 @[420px]:inline">
+          <span className="hidden shrink-0 text-xs text-muted-foreground/80 @[420px]:inline">
             {meta}
           </span>
         )}
@@ -73,7 +78,7 @@ export function WidgetFrame({
                 <Button
                   variant="ghost"
                   size="icon-sm"
-                  className="-mt-1 -mr-1.5 text-muted-foreground"
+                  className="-my-1 -mr-1.5 text-muted-foreground"
                   aria-label="Widget menu"
                 >
                   <IconDots />

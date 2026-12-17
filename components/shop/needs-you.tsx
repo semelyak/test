@@ -197,7 +197,7 @@ function Group({
           {count}
         </span>
       </h3>
-      <div className="divide-y divide-foreground/[0.06] overflow-hidden rounded-2xl bg-card shadow-[0_1px_2px_rgb(0_0_0/0.03)] dark:shadow-none">
+      <div className="divide-y divide-foreground/[0.06] overflow-hidden rounded-[22px] bg-card shadow-[0_1px_2px_rgb(0_0_0/0.03)] dark:shadow-none">
         {children}
       </div>
     </section>

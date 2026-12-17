@@ -138,7 +138,7 @@ export function SignatureCard({
       </span>
 
       <span className="flex items-start gap-3">
-        <span className="flex-1 font-heading text-[15px] leading-5 tracking-tight">
+        <span className="flex-1 font-heading text-sm leading-5 tracking-tight text-balance">
           <span className="text-white/60">Jobs that</span>{" "}
           <span className="font-medium">will miss their date</span>
         </span>

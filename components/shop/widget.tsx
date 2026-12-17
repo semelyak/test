@@ -183,6 +183,7 @@ export function Widget({
       subtitle={subtitle}
       menu={menu}
       place={place}
+      bare={place === "board" && spec.type === "kpis"}
       meta={
         tile ? `Updated ${timeAgo((now - tile.updatedAt) / 60_000)}` : undefined
       }

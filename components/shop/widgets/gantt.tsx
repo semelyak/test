@@ -375,7 +375,7 @@ function GanttRowView({
                             ? "bg-bad"
                             : st.inProgress
                               ? "bg-warning pattern-stripes text-foreground"
-                              : "bg-ok",
+                              : "bg-scheduled",
                         st.hold && st.late && "ring-2 ring-bad",
                         st.ooo && "shadow-[inset_4px_0_0_var(--bad)]",
                         st.pushed && "outline-2 outline-bad outline-dashed"
@@ -535,7 +535,7 @@ function Legend({
   const dot = "inline-block size-3 rounded-full"
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
-      {item(<span className={cn(dot, "bg-ok")} />, "scheduled")}
+      {item(<span className={cn(dot, "bg-scheduled")} />, "scheduled")}
       {item(
         <span className={cn(dot, "bg-warning pattern-stripes")} />,
         "in progress"
