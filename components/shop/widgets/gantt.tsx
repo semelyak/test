@@ -69,7 +69,7 @@ import {
   zoomStep,
   type View,
 } from "@/lib/timeline"
-import type { ShopData, WidgetSpec } from "@/lib/types"
+import type { GroupBy, ShopData, WidgetSpec } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import type { Place } from "../widget-frame"
 import { GanttPreview, type PreviewState } from "./gantt-preview"
@@ -110,8 +110,9 @@ type Dnd = {
   drag: DragState | null
   barDown: (e: React.PointerEvent, b: GanttBar, rowId: string) => void
   barKey: (e: React.KeyboardEvent, b: GanttBar, rowId: string) => void
-  gripDown: (e: React.PointerEvent, jobId: string) => void
-  gripKey: (e: React.KeyboardEvent, jobId: string) => void
+  /** The row grip: drag up/down to reorder; sideways moves a whole job in time. */
+  gripDown: (e: React.PointerEvent, rowId: string) => void
+  gripKey: (e: React.KeyboardEvent, rowId: string) => void
   consumeClick: () => boolean
   /** Steps a pending confirmation would move: op id → new day. */
   proposed: Record<string, ISODate>
@@ -128,17 +129,49 @@ function workdayDiff(a: ISODate, b: ISODate) {
 /** Rough text width of a 12 px label; good enough to decide where a label fits. */
 const textW = (s: string) => s.length * 6.3 + 8
 
+/** Sort rows into a saved order; rows the order doesn't know yet keep their natural place at the end. */
+function applyOrder<T extends { id: string }>(rows: T[], order?: string[]) {
+  if (!order?.length) return rows
+  const pos = new Map(order.map((id, i) => [id, i]))
+  return rows
+    .map((r, i) => ({ r, i, p: pos.get(r.id) }))
+    .sort((a, b) =>
+      a.p !== undefined && b.p !== undefined
+        ? a.p - b.p
+        : a.p === undefined && b.p === undefined
+          ? a.i - b.i
+          : a.p === undefined
+            ? 1
+            : -1
+    )
+    .map((x) => x.r)
+}
+
+/** Nearest ancestor that scrolls vertically (the work pane). */
+function scrollParent(el: HTMLElement | null) {
+  let e = el?.parentElement ?? null
+  while (e && !/auto|scroll/.test(getComputedStyle(e).overflowY))
+    e = e.parentElement
+  return e
+}
+
+/** A row being dragged up or down to a new place in the list. */
+type Lift = { id: string; dy: number; from: number; to: number; h: number }
+
 export function Gantt({
   data,
   spec,
   place = "board",
   draggable = false,
+  onReorder,
 }: {
   data: ShopData
   spec: Extract<WidgetSpec, { type: "gantt" }>
   place?: Place
   /** Bars can be dragged to move them (board and chat; never in cards or previews). */
   draggable?: boolean
+  /** Rows were dragged into a new order (all row ids, for this grouping). */
+  onReorder?: (groupBy: GroupBy, ids: string[]) => void
 }) {
   const send = useShop((s) => s.send)
   // Position = which working day is first on screen, plus a sub-day pixel offset
@@ -178,7 +211,7 @@ export function Gantt({
   const wideFrom = ext[0] < addDays(TODAY, -28) ? ext[0] : addDays(TODAY, -28)
   const wideTo =
     ext[n - 1] > addDays(TODAY, 91) ? ext[n - 1] : addDays(TODAY, 91)
-  const rows = ganttRows(
+  const naturalRows = ganttRows(
     data,
     spec.groupBy,
     spec.groupBy === "job"
@@ -186,6 +219,9 @@ export function Gantt({
       : ext,
     { jobIds: spec.jobIds }
   )
+  // The user's own row order (dragged by the grip), kept per grouping.
+  const [orders, setOrders] = useState(spec.rowOrder ?? {})
+  const rows = applyOrder(naturalRows, orders[spec.groupBy])
   const shown = showAll ? rows : rows.slice(0, MAX_ROWS)
   const idx = (d: ISODate) => {
     const i = ext.findIndex((x) => x >= d)
@@ -652,6 +688,175 @@ export function Gantt({
     setAnnounce(next.note ?? "")
   }
 
+  /* ─────────────── Drag to reorder rows ─────────────── */
+  const [lift, setLift] = useState<Lift | null>(null)
+  const rowName = (id: string) =>
+    spec.groupBy === "job"
+      ? `job ${id}`
+      : (rows.find((r) => r.id === id)?.label ?? id)
+
+  const moveRow = (id: string, to: number) => {
+    const ids = rows.map((r) => r.id)
+    const from = ids.indexOf(id)
+    if (from === -1 || to === from || to < 0 || to >= ids.length) return
+    ids.splice(from, 1)
+    ids.splice(to, 0, id)
+    setOrders((o) => ({ ...o, [spec.groupBy]: ids }))
+    onReorder?.(spec.groupBy, ids)
+    setAnnounce(`Moved ${rowName(id)} to row ${to + 1} of ${ids.length}.`)
+  }
+
+  /** Follow the pointer vertically; other rows slide aside to show where it lands. */
+  const startRowDrag = (startY: number, id: string) => {
+    const root = rootRef.current
+    if (!root) return
+    const els = [...root.querySelectorAll<HTMLElement>("[data-row-key]")]
+    const from = els.findIndex((el) => el.dataset.rowKey === id)
+    if (from === -1) return
+    const tops = els.map((el) => el.offsetTop)
+    const hs = els.map((el) => el.offsetHeight)
+    const sc = scrollParent(root)
+    const s0 = sc?.scrollTop ?? 0
+    let y = startY
+    let raf = 0
+    let cur: Lift = { id, dy: 0, from, to: from, h: hs[from] }
+
+    const compute = () => {
+      const dy = y - startY + ((sc?.scrollTop ?? 0) - s0)
+      const mid = tops[from] + hs[from] / 2 + dy
+      let to = 0
+      for (let j = 0; j < els.length; j++)
+        if (j !== from && tops[j] + hs[j] / 2 < mid) to++
+      cur = { ...cur, dy, to }
+      setLift(cur)
+    }
+    // Scroll the pane when the row is held near its edges (below the sticky bars).
+    const edgeLoop = () => {
+      if (sc) {
+        const r = sc.getBoundingClientRect()
+        const bar = root
+          .querySelector("[data-gantt-toolbar]")
+          ?.getBoundingClientRect()
+        const top = Math.max(
+          r.top,
+          bar && bar.top <= r.top + 140 ? bar.bottom : r.top
+        )
+        const edge = 48
+        const speed =
+          y < top + edge
+            ? -(top + edge - y) / 4
+            : y > r.bottom - edge
+              ? (y - (r.bottom - edge)) / 4
+              : 0
+        if (speed) {
+          sc.scrollTop += Math.max(-16, Math.min(16, speed))
+          compute()
+        }
+      }
+      raf = requestAnimationFrame(edgeLoop)
+    }
+    const cleanup = () => {
+      cancelAnimationFrame(raf)
+      window.removeEventListener("pointermove", onMove)
+      window.removeEventListener("pointerup", onUp)
+      window.removeEventListener("pointercancel", onCancel)
+      window.removeEventListener("keydown", onEsc)
+      document.body.style.cursor = ""
+      document.body.style.userSelect = ""
+    }
+    const onMove = (ev: PointerEvent) => {
+      ev.preventDefault()
+      y = ev.clientY
+      compute()
+    }
+    const onUp = () => {
+      cleanup()
+      setLift(null)
+      if (cur.to !== cur.from) moveRow(id, cur.to)
+    }
+    const onCancel = () => {
+      cleanup()
+      setLift(null)
+    }
+    const onEsc = (ev: KeyboardEvent) => {
+      if (ev.key !== "Escape") return
+      cleanup()
+      setLift(null)
+      setAnnounce("Cancelled.")
+    }
+    window.addEventListener("pointermove", onMove)
+    window.addEventListener("pointerup", onUp)
+    window.addEventListener("pointercancel", onCancel)
+    window.addEventListener("keydown", onEsc)
+    const pickUp = () => {
+      document.body.style.cursor = "grabbing"
+      document.body.style.userSelect = "none"
+      raf = requestAnimationFrame(edgeLoop)
+      compute()
+    }
+    pickUp()
+  }
+
+  /**
+   * The row grip. The first few pixels decide the gesture: up or down reorders the
+   * row; sideways (job rows only) moves the whole job in time.
+   */
+  const gripDown = (e: React.PointerEvent, id: string) => {
+    if (!draggable || e.button !== 0) return
+    if (e.pointerType === "touch") {
+      // Touch keeps the long-press time drag; rows reorder with a mouse or the keyboard.
+      if (spec.groupBy === "job")
+        startPointerDrag(e, { kind: "job", jobId: id, delta: 0 })
+      return
+    }
+    const sx = e.clientX
+    const sy = e.clientY
+    const onMove = (ev: PointerEvent) => {
+      const dx = ev.clientX - sx
+      const dy = ev.clientY - sy
+      if (Math.hypot(dx, dy) <= 4) return
+      off()
+      if (spec.groupBy === "job" && Math.abs(dx) > Math.abs(dy))
+        startPointerDrag(e, { kind: "job", jobId: id, delta: 0 })
+      else startRowDrag(sy, id)
+    }
+    const off = () => {
+      window.removeEventListener("pointermove", onMove)
+      window.removeEventListener("pointerup", off)
+      window.removeEventListener("pointercancel", off)
+    }
+    window.addEventListener("pointermove", onMove)
+    window.addEventListener("pointerup", off)
+    window.addEventListener("pointercancel", off)
+  }
+
+  /** Keyboard: ↑/↓ reorder the row; Space starts the time drag on job rows. */
+  const gripKey = (e: React.KeyboardEvent, id: string) => {
+    const jobDragging = drag?.kind === "job" && drag.jobId === id
+    if (!jobDragging && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
+      e.preventDefault()
+      e.stopPropagation()
+      const i = rows.findIndex((r) => r.id === id)
+      moveRow(id, i + (e.key === "ArrowUp" ? -1 : 1))
+      return
+    }
+    if (spec.groupBy === "job") keyDrag(e, { kind: "job", jobId: id, delta: 0 })
+  }
+
+  /** Where each shown row sits while one is being lifted. */
+  const liftFor = (i: number, id: string) => {
+    if (!lift) return undefined
+    if (id === lift.id) return { offset: lift.dy, lifted: true }
+    const { from, to, h } = lift
+    const offset =
+      from < to && i > from && i <= to
+        ? -h
+        : to < from && i >= to && i < from
+          ? h
+          : 0
+    return { offset, lifted: false }
+  }
+
   const dnd: Dnd = {
     enabled: draggable,
     drag,
@@ -673,9 +878,8 @@ export function Gantt({
         day: b.start,
         span: Math.max(1, idx(b.end) - idx(b.start) + 1),
       }),
-    gripDown: (e, jobId) =>
-      startPointerDrag(e, { kind: "job", jobId, delta: 0 }),
-    gripKey: (e, jobId) => keyDrag(e, { kind: "job", jobId, delta: 0 }),
+    gripDown,
+    gripKey,
     consumeClick: () => justDragged.current,
     // While a confirmation is open, show where each moved step would land.
     proposed:
@@ -738,7 +942,9 @@ export function Gantt({
         aria-label={`Timeline, ${fmtPeriod(days[0], days[days.length - 1])}. Arrow keys move, plus and minus zoom, T jumps to today.`}
         aria-keyshortcuts="ArrowLeft ArrowRight + - T"
         onKeyDown={onKeyDown}
-        className="-mx-1 rounded-xl px-1 outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+        // isolate: the rows' own z-indexes stay inside the timeline, so labels and
+        // markers scroll under the sticky header and toolbar instead of over them.
+        className="isolate -mx-1 rounded-xl px-1 outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
       >
         <div>
           <TimeAxis
@@ -763,9 +969,10 @@ export function Gantt({
           )}
 
           {width > 0 &&
-            shown.map((row) => (
+            shown.map((row, i) => (
               <GanttRowView
                 key={row.id}
+                lift={liftFor(i, row.id)}
                 row={row}
                 days={ext}
                 visible={days}
@@ -898,8 +1105,11 @@ function Toolbar({
       className={cn(
         // A control strip across the full width of the card, ruled above and below.
         "@container/gtb flex flex-wrap items-center gap-2 border-y border-foreground/[0.06] py-2",
-        place === "board" ? "-mx-5 px-5" : "-mx-4 px-4"
+        place === "board" ? "-mx-5 px-5" : "-mx-4 px-4",
+        // On the board it pins right under the widget's sticky header (h-15).
+        place === "board" && "sticky top-15 z-30 bg-card"
       )}
+      data-gantt-toolbar
     >
       <div className="flex items-center rounded-full bg-muted/70 p-0.5">
         <Tip tip="Earlier (←, Shift ← for a page)">
@@ -1228,6 +1438,7 @@ function GanttRowView({
   groupBy,
   onAsk,
   dnd,
+  lift,
 }: {
   row: GanttRow
   /** Rendered days: the visible window plus a buffer day each side. */
@@ -1243,6 +1454,8 @@ function GanttRowView({
   groupBy: "job" | "workCentre" | "person"
   onAsk: (text: string) => void
   dnd: Dnd
+  /** Set while a row is being reordered: how far this row is slid, and whether it's the one held. */
+  lift?: { offset: number; lifted: boolean }
 }) {
   const n = days.length
   const drag = dnd.drag
@@ -1278,26 +1491,49 @@ function GanttRowView({
 
   return (
     <div
+      data-row-key={row.id}
+      style={
+        lift?.offset ? { transform: `translateY(${lift.offset}px)` } : undefined
+      }
       className={cn(
         "group/row flex border-b border-foreground/[0.06] bg-[var(--gantt-bg)] transition-colors duration-150 ease-out last:border-b-0",
+        // While reordering, the others glide aside; the held row follows the pointer, raised.
+        lift &&
+          !lift.lifted &&
+          "transition-[transform,background-color] duration-200 ease-out motion-reduce:transition-none",
+        lift?.lifted &&
+          "relative z-10 rounded-lg shadow-[0_8px_24px_-8px_rgb(0_0_0/0.25)] transition-none [--gantt-bg:var(--gantt-surface)]",
         // Hover or keyboard focus tints the whole row; label halos follow the same tint.
         "hover:[--gantt-bg:color-mix(in_oklch,var(--gantt-surface)_95.5%,var(--foreground))]",
         "focus-within:[--gantt-bg:color-mix(in_oklch,var(--gantt-surface)_95.5%,var(--foreground))]"
       )}
     >
       <div className="relative flex shrink-0" style={{ width: LABEL_COL }}>
-        {dnd.enabled && groupBy === "job" && (
+        {dnd.enabled && (
           <button
             type="button"
-            aria-label={`Move job ${row.id}`}
-            aria-pressed={!!jobDrag}
-            title="Drag to move the whole job"
+            aria-label={
+              groupBy === "job"
+                ? `Reorder or move job ${row.id}`
+                : `Reorder ${row.label}`
+            }
+            aria-pressed={!!jobDrag || !!lift?.lifted}
+            aria-keyshortcuts={
+              groupBy === "job"
+                ? "ArrowUp ArrowDown Space"
+                : "ArrowUp ArrowDown"
+            }
+            title={
+              groupBy === "job"
+                ? "Drag up or down to reorder · sideways to move the whole job in time"
+                : "Drag up or down to reorder"
+            }
             onPointerDown={(e) => dnd.gripDown(e, row.id)}
             onKeyDown={(e) => dnd.gripKey(e, row.id)}
             onKeyUp={(e) => e.key === " " && e.preventDefault()}
             className={cn(
               "absolute top-1/2 left-0 flex h-8 w-3.5 -translate-y-1/2 cursor-grab touch-none items-center justify-center rounded text-muted-foreground opacity-0 transition-opacity group-hover/row:opacity-100 focus-visible:opacity-100 active:cursor-grabbing [@media(pointer:coarse)]:opacity-100",
-              jobDrag && "opacity-100"
+              (jobDrag || lift?.lifted) && "opacity-100"
             )}
           >
             <IconGripVertical className="size-3.5" aria-hidden />

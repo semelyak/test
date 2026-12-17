@@ -121,6 +121,8 @@ export type WidgetSpec =
       window?: { from: ISODate; to: ISODate }
       jobIds?: string[]
       title?: string
+      /** Row order the user dragged into place, kept per grouping (row ids). */
+      rowOrder?: Partial<Record<GroupBy, string[]>>
     }
   | { type: "attention"; severity: "all" | "critical" }
   | { type: "people"; show: "now" | "today" }

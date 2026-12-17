@@ -21,6 +21,7 @@ export function WidgetFrame({
   meta,
   place = "board",
   bare = false,
+  stickyHead = false,
   className,
   children,
 }: {
@@ -32,6 +33,12 @@ export function WidgetFrame({
   place?: Place
   /** No surface: the header sits on the canvas above its own cards (board bento). */
   bare?: boolean
+  /**
+   * Pin the header to the top of the scrolling pane while the widget scrolls
+   * under it. The pinned header is exactly 60px tall (h-15), so a control strip
+   * inside the widget can stick directly beneath it.
+   */
+  stickyHead?: boolean
   className?: string
   children: React.ReactNode
 }) {
@@ -51,7 +58,20 @@ export function WidgetFrame({
       <header
         className={cn(
           "flex items-center gap-3",
-          bare ? "mb-3 px-1" : raised ? "mb-4" : "mb-3"
+          stickyHead && !bare
+            ? // The section's top padding moves inside the header, so the pinned
+              // header carries its own breathing room and covers what scrolls under it.
+              cn(
+                "sticky top-0 z-30",
+                raised
+                  ? "-mx-5 -mt-5 h-15 rounded-t-[22px] bg-card px-5 pt-5 pb-4"
+                  : "-mx-4 -mt-4 h-13 rounded-t-2xl bg-background px-4 pt-4 pb-3"
+              )
+            : bare
+              ? "mb-3 px-1"
+              : raised
+                ? "mb-4"
+                : "mb-3"
         )}
       >
         {/* Two-tone header: the title in ink, its range in a quieter tone (Ron). */}
