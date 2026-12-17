@@ -80,6 +80,8 @@ type State = {
   discardForm: (formId: string) => void
   recheckErp: () => void
   stop: () => void
+  /** Apply a Gantt drop preview (a person's click: runs at once, with Undo). Returns the Activity id. */
+  applyMove: (title: string, changes: Change[], action: string) => string
 }
 
 const now = () => Date.now()
@@ -756,6 +758,35 @@ export const useShop = create<State>((set, get) => {
         () => [{ kind: "text", text: "Discarded the draft." }],
         250
       )
+    },
+
+    applyMove: (title, changes, action) => {
+      const logId = commit(changes, { source: "click", command: "gantt.move", summary: title })
+      // Drops are recorded in a fixed chat named "Board changes" (brief §2.5),
+      // without switching away from the chat the person is in.
+      const id = "chat-board"
+      if (!get().chats.some((c) => c.id === id)) {
+        set((st) => ({
+          chats: [...st.chats, { id, title: "Board changes", messages: [], updatedAt: now() }],
+        }))
+      }
+      pushMessage(id, {
+        id: newId("m"),
+        role: "user",
+        via: "button",
+        parts: [{ kind: "text", text: action }],
+        time: now(),
+      })
+      pushMessage(id, {
+        id: newId("m"),
+        role: "assistant",
+        parts: [
+          { kind: "text", text: `Done: ${title}.` },
+          { kind: "actions", actions: [undoAction(logId)] },
+        ],
+        time: now(),
+      })
+      return logId
     },
 
     recheckErp: () => {

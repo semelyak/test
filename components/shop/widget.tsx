@@ -120,6 +120,8 @@ export function Widget({
           data={data}
           spec={spec}
           place={place}
+          // Bars move on the board and in chat answers; cards and previews stay read-only.
+          draggable={place !== "card" && !overlayPlanId}
         />
       )
       break
