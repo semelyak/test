@@ -18,50 +18,83 @@ export function ActivityTab() {
       </p>
     )
   return (
-    <ul className="flex flex-col px-3 py-2">
-      {log.map((l, i) => (
-        <li
-          key={l.id}
-          className={cn("flex items-start gap-2 py-1.5", i > 0 && "border-t")}
-        >
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-1.5 text-xs">
-              <Badge variant="outline" className="h-4 px-1.5 text-[10px]">
-                {l.agent ?? l.source}
-              </Badge>
-              <code className="font-mono">{l.command}</code>
-              <span
-                className={cn(
-                  "font-medium",
-                  l.status === "ok" && "text-ok",
-                  l.status === "error" && "text-bad",
-                  l.status === "proposed" && "text-primary",
-                  l.status === "undone" && "text-muted-foreground line-through"
-                )}
-              >
-                {l.status}
-              </span>
-              <span className="text-muted-foreground tabular">
-                {l.ms} ms · {l.time}
-              </span>
-            </div>
-            <p className="truncate text-sm">{l.summary}</p>
-            {l.result && (
-              <p className="text-xs text-muted-foreground">{l.result}</p>
-            )}
-          </div>
-          {l.status === "ok" &&
+    // Same frame as the board: a white card on the canvas, rows split by hairlines.
+    <div className="px-4 pt-1 pb-6">
+      <ul className="divide-y divide-foreground/[0.06] rounded-2xl bg-card shadow-[0_1px_2px_rgb(0_0_0/0.03)] dark:shadow-none">
+        {log.map((l) => {
+          const canUndo =
+            l.status === "ok" &&
             l.undo &&
             (Object.keys(l.undo.ops).length > 0 ||
-              Object.keys(l.undo.jobs).length > 0) && (
-              <Button variant="outline" size="sm" onClick={() => undo(l.id)}>
-                Undo
-              </Button>
-            )}
-        </li>
-      ))}
-    </ul>
+              Object.keys(l.undo.jobs).length > 0)
+          return (
+            <li key={l.id} className="flex items-start gap-3 px-4 py-3">
+              {/* Status as a dot: neutral when fine, colour only when it needs a look. */}
+              <span
+                aria-hidden
+                className={cn(
+                  "mt-[7px] size-1.5 shrink-0 rounded-full",
+                  l.status === "ok" && "bg-foreground/25",
+                  l.status === "proposed" && "bg-warning",
+                  l.status === "error" && "bg-bad",
+                  l.status === "undone" && "bg-foreground/15"
+                )}
+              />
+              <div className="min-w-0 flex-1">
+                <p
+                  className={cn(
+                    "text-sm text-pretty",
+                    l.status === "undone" &&
+                      "text-muted-foreground line-through"
+                  )}
+                >
+                  {l.summary}
+                </p>
+                <p className="mt-0.5 flex flex-wrap items-baseline gap-x-1.5 text-xs text-muted-foreground">
+                  {STATUS_LABEL[l.status] && (
+                    <>
+                      <span className="font-medium text-foreground">
+                        {STATUS_LABEL[l.status]}
+                      </span>
+                      <span aria-hidden>·</span>
+                    </>
+                  )}
+                  <span>{l.agent ?? l.source}</span>
+                  <span aria-hidden>·</span>
+                  <code className="font-mono text-[11px]" title={`${l.ms} ms`}>
+                    {l.command}
+                  </code>
+                  {l.result && (
+                    <>
+                      <span aria-hidden>·</span>
+                      <span>{l.result}</span>
+                    </>
+                  )}
+                </p>
+              </div>
+              <div className="flex shrink-0 items-center gap-2">
+                <span className="text-xs text-muted-foreground tabular">
+                  {l.time}
+                </span>
+                {canUndo && (
+                  <Button variant="ghost" size="sm" onClick={() => undo(l.id)}>
+                    Undo
+                  </Button>
+                )}
+              </div>
+            </li>
+          )
+        })}
+      </ul>
+    </div>
   )
+}
+
+/** Only states worth reading out loud get a word; "ok" is the quiet default. */
+const STATUS_LABEL: Record<string, string> = {
+  proposed: "Waiting for you",
+  error: "Failed",
+  undone: "Undone",
 }
 
 export function ContextTab() {
