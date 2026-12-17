@@ -172,7 +172,7 @@ export function Gantt({
         } as React.CSSProperties
       }
     >
-      <Toolbar view={view} days={days} setView={setView} />
+      <Toolbar view={view} days={days} setView={setView} place={place} />
 
       <div
         ref={setTimeline}
@@ -249,16 +249,24 @@ function Toolbar({
   view,
   days,
   setView,
+  place,
 }: {
   view: View
   days: ISODate[]
   setView: React.Dispatch<React.SetStateAction<View>>
+  place: Place
 }) {
   const showsToday = days.includes(TODAY)
   const canIn = view.span > ZOOMS[0]
   const canOut = view.span < ZOOMS[ZOOMS.length - 1]
   return (
-    <div className="flex flex-wrap items-center gap-2">
+    <div
+      className={cn(
+        // A control strip across the full width of the card, ruled above and below.
+        "flex flex-wrap items-center gap-2 border-y border-foreground/[0.06] py-2",
+        place === "board" ? "-mx-5 px-5" : "-mx-4 px-4"
+      )}
+    >
       <div className="flex items-center rounded-full bg-muted/70 p-0.5">
         <Tip tip="Earlier (←, Shift ← for a page)">
           <Button
