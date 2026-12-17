@@ -7,6 +7,7 @@ import {
   IconChevronDown,
   IconChevronLeft,
   IconChevronRight,
+  IconGripVertical,
   IconPackage,
   IconPlayerPauseFilled,
   IconZoomIn,
@@ -14,6 +15,7 @@ import {
 } from "@tabler/icons-react"
 import { useEffect, useId, useRef, useState } from "react"
 import type * as React from "react"
+import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -49,6 +51,7 @@ import {
   type GanttBar,
   type GanttRow,
 } from "@/lib/shop"
+import { previewJobShift, previewMove } from "@/lib/move"
 import { useShop } from "@/lib/store"
 import {
   dayNum,
@@ -69,6 +72,7 @@ import {
 import type { ShopData, WidgetSpec } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import type { Place } from "../widget-frame"
+import { GanttPreview, type PreviewState } from "./gantt-preview"
 
 const LANE = 24 // px per bar lane
 const BAR = 20
@@ -81,6 +85,35 @@ const SCALES = [
   { label: "Month", span: 20 },
   { label: "Quarter", span: 65 },
 ] as const
+
+type DragState =
+  | {
+      kind: "bar"
+      opId: string
+      fromRow: string
+      row: string
+      day: ISODate
+      span: number
+      note?: string
+      refused?: boolean
+    }
+  | {
+      kind: "job"
+      jobId: string
+      delta: number
+      note?: string
+      refused?: boolean
+    }
+
+type Dnd = {
+  enabled: boolean
+  drag: DragState | null
+  barDown: (e: React.PointerEvent, b: GanttBar, rowId: string) => void
+  barKey: (e: React.KeyboardEvent, b: GanttBar, rowId: string) => void
+  gripDown: (e: React.PointerEvent, jobId: string) => void
+  gripKey: (e: React.KeyboardEvent, jobId: string) => void
+  consumeClick: () => boolean
+}
 
 /** Signed number of working days from a to b. */
 function workdayDiff(a: ISODate, b: ISODate) {
@@ -97,10 +130,13 @@ export function Gantt({
   data,
   spec,
   place = "board",
+  draggable = false,
 }: {
   data: ShopData
   spec: Extract<WidgetSpec, { type: "gantt" }>
   place?: Place
+  /** Bars can be dragged to move them (board and chat; never in cards or previews). */
+  draggable?: boolean
 }) {
   const send = useShop((s) => s.send)
   // Position = which working day is first on screen, plus a sub-day pixel offset
@@ -116,7 +152,12 @@ export function Gantt({
       frac: 0,
     }))
   const [showAll, setShowAll] = useState(false)
-  const [setAxis, width] = useElementWidth<HTMLDivElement>()
+  const [setAxisWidth, width] = useElementWidth<HTMLDivElement>()
+  const axisEl = useRef<HTMLDivElement | null>(null)
+  const setAxis = (el: HTMLDivElement | null) => {
+    axisEl.current = el
+    setAxisWidth(el)
+  }
   const [timeline, setTimeline] = useState<HTMLDivElement | null>(null)
   const uid = useId().replace(/:/g, "")
 
@@ -149,9 +190,9 @@ export function Gantt({
     return i === -1 ? n : i
   }
 
-  const live = useRef({ days, col })
+  const live = useRef({ days, col, ext, shift })
   useEffect(() => {
-    live.current = { days, col }
+    live.current = { days, col, ext, shift }
   })
 
   /** Move by pixels; whole columns roll into the start day, the rest stays as offset. */
@@ -186,10 +227,11 @@ export function Gantt({
       panPx(px)
       return
     }
-    const t0 = performance.now()
+    let t0: number | undefined // taken from the first frame
     const dur = 240
     let done = 0
     const tick = (t: number) => {
+      t0 ??= t
       const k = Math.min(1, (t - t0) / dur)
       const eased = 1 - Math.pow(1 - k, 3)
       const target = px * eased
@@ -256,6 +298,340 @@ export function Gantt({
       if (raf) cancelAnimationFrame(raf)
     }
   }, [timeline])
+
+  /* ─────────────── Drag to move (brief §8) ─────────────── */
+  const applyMove = useShop((s) => s.applyMove)
+  const undo = useShop((s) => s.undo)
+  const [drag, setDrag] = useState<DragState | null>(null)
+  const [preview, setPreview] = useState<PreviewState | null>(null)
+  const [announce, setAnnounce] = useState("")
+  const justDragged = useRef(false)
+  const dragRef = useRef<DragState | null>(null)
+  useEffect(() => {
+    dragRef.current = drag
+  })
+  const people = data.people
+  const personRows = shown.map((r) => r.id)
+
+  /** Working day under a pointer x, from the axis geometry. */
+  const dayAt = (clientX: number) => {
+    const { ext: e, col: c, shift: sh } = live.current
+    const left = axisEl.current?.getBoundingClientRect().left ?? 0
+    const i = Math.floor((clientX - left + sh) / Math.max(1, c))
+    return e[Math.min(e.length - 1, Math.max(0, i))]
+  }
+  const rowAt = (x: number, y: number) =>
+    document
+      .elementFromPoint(x, y)
+      ?.closest("[data-gantt-row]")
+      ?.getAttribute("data-gantt-row") ?? undefined
+
+  const describe = (d: DragState): DragState => {
+    if (d.kind === "job") {
+      const ops = data.jobs[d.jobId]
+        ? Object.values(data.ops).filter(
+            (o) =>
+              o.jobId === d.jobId && o.bookings.length && o.state !== "done"
+          )
+        : []
+      const first = ops.map((o) => o.bookings[0].day).sort()[0]
+      const start = first ? addWorkingDays(first, d.delta) : TODAY
+      const refused = start < TODAY
+      return {
+        ...d,
+        refused,
+        note: refused
+          ? "Before today: not a target"
+          : `Job ${d.jobId} starts ${fmtDayNc(start)}`,
+      }
+    }
+    const op = data.ops[d.opId]
+    const person =
+      spec.groupBy === "person" && d.row !== d.fromRow
+        ? d.row === "unassigned"
+          ? undefined
+          : d.row
+        : op.personId
+    let refused = d.day < TODAY
+    let note = refused ? "Before today: not a target" : fmtDayNc(d.day)
+    if (
+      !refused &&
+      spec.groupBy === "person" &&
+      d.row !== d.fromRow &&
+      person
+    ) {
+      const p = people.find((x) => x.id === person)
+      if (!p?.stations.includes(op.station)) {
+        refused = true
+        note = `${p?.name.split(" ")[0] ?? person} isn't qualified for ${op.name}`
+      } else note = `${p.name.split(" ")[0]} · ${fmtDayNc(d.day)}`
+    }
+    return { ...d, refused, note }
+  }
+
+  const blocked = () => {
+    if (preview?.status === "open") {
+      toast("Finish the open preview first")
+      return true
+    }
+    return false
+  }
+
+  const drop = (d: DragState) => {
+    setDrag(null)
+    if (d.kind === "job") {
+      const p = previewJobShift(data, d.jobId, d.delta)
+      setPreview({
+        ...p,
+        status: "open",
+        action: `Dragged job ${d.jobId} by ${d.delta > 0 ? "+" : ""}${d.delta} working day(s)`,
+      })
+      setAnnounce(
+        `${p.title}. ${p.refused ?? p.finish?.text ?? ""}. Press Enter to apply, Escape to cancel.`
+      )
+      return
+    }
+    const op = data.ops[d.opId]
+    const toPerson =
+      spec.groupBy === "person" && d.row !== d.fromRow
+        ? d.row === "unassigned"
+          ? null
+          : d.row
+        : undefined
+    const p = previewMove(data, d.opId, d.day, toPerson)
+    setPreview({
+      ...p,
+      status: "open",
+      action: `Dragged ${op.name} (Job ${op.jobId}) to ${fmtDayNc(d.day)}`,
+    })
+    setAnnounce(
+      `${p.title}. ${p.refused ?? p.finish?.text ?? ""}. Press Enter to apply, Escape to cancel.`
+    )
+  }
+
+  /** Pointer drag for a bar (kind "bar") or a whole job by its grip (kind "job"). */
+  const startPointerDrag = (e: React.PointerEvent, initial: DragState) => {
+    if (!draggable || e.button !== 0 || e.altKey) return
+    if (blocked()) return
+    const startX = e.clientX
+    const startY = e.clientY
+    const touch = e.pointerType === "touch"
+    const anchor = dayAt(startX)
+    let started = false
+    let last = { x: startX, y: startY }
+    let autopan = 0
+    let hold: ReturnType<typeof setTimeout> | undefined
+
+    const update = () => {
+      const cur = dragRef.current
+      if (!cur) return
+      const at = dayAt(last.x)
+      if (cur.kind === "bar") {
+        const op = data.ops[cur.opId]
+        const grab = workdayDiff(op.bookings[0].day, anchor)
+        const day = addWorkingDays(at, -grab)
+        const row =
+          spec.groupBy === "person"
+            ? (rowAt(last.x, last.y) ?? cur.row)
+            : cur.fromRow
+        setDrag(describe({ ...cur, day, row }))
+      } else {
+        setDrag(describe({ ...cur, delta: workdayDiff(anchor, at) }))
+      }
+    }
+    const edgeLoop = () => {
+      const r = axisEl.current?.getBoundingClientRect()
+      if (r && dragRef.current) {
+        const edge = 32
+        const speed =
+          last.x < r.left + edge
+            ? -(r.left + edge - last.x) / 3
+            : last.x > r.right - edge
+              ? (last.x - (r.right - edge)) / 3
+              : 0
+        if (speed) {
+          panPx(Math.max(-14, Math.min(14, speed)))
+          update()
+        }
+      }
+      autopan = requestAnimationFrame(edgeLoop)
+    }
+    const begin = () => {
+      started = true
+      setDrag(describe(initial))
+      setAnnounce(
+        initial.kind === "bar"
+          ? `Picked up ${data.ops[initial.opId].name}. Move, then release to preview.`
+          : `Picked up job ${initial.jobId}. Move, then release to preview.`
+      )
+      autopan = requestAnimationFrame(edgeLoop)
+      document.body.style.cursor = "grabbing"
+    }
+    const cleanup = () => {
+      clearTimeout(hold)
+      cancelAnimationFrame(autopan)
+      window.removeEventListener("pointermove", onMove)
+      window.removeEventListener("pointerup", onUp)
+      window.removeEventListener("pointercancel", onCancel)
+      window.removeEventListener("keydown", onEsc)
+      document.body.style.cursor = ""
+    }
+    const onMove = (ev: PointerEvent) => {
+      last = { x: ev.clientX, y: ev.clientY }
+      if (!started) {
+        if (Math.hypot(ev.clientX - startX, ev.clientY - startY) > 4) {
+          if (touch) return cleanup() // a moving finger before the long-press is a scroll
+          begin()
+        } else return
+      }
+      ev.preventDefault()
+      update()
+    }
+    const onUp = () => {
+      cleanup()
+      if (!started) return
+      justDragged.current = true
+      setTimeout(() => (justDragged.current = false), 0)
+      const cur = dragRef.current
+      if (!cur) return
+      // Dropping where it started cancels.
+      const same =
+        cur.kind === "job"
+          ? cur.delta === 0
+          : cur.day === data.ops[cur.opId].bookings[0].day &&
+            cur.row === cur.fromRow
+      if (same) {
+        setDrag(null)
+        setAnnounce("Cancelled.")
+      } else drop(cur)
+    }
+    const onCancel = () => {
+      cleanup()
+      setDrag(null)
+    }
+    const onEsc = (ev: KeyboardEvent) => {
+      if (ev.key === "Escape") {
+        cleanup()
+        setDrag(null)
+        setAnnounce("Cancelled.")
+      }
+    }
+    window.addEventListener("pointermove", onMove)
+    window.addEventListener("pointerup", onUp)
+    window.addEventListener("pointercancel", onCancel)
+    window.addEventListener("keydown", onEsc)
+    if (touch) hold = setTimeout(begin, 300) // long-press to pick up on touch
+  }
+
+  /** Keyboard path: Space picks up, arrows move, Enter previews, Escape cancels. */
+  const keyDrag = (e: React.KeyboardEvent, initial: DragState) => {
+    if (!draggable) return
+    const cur =
+      drag &&
+      drag.kind === initial.kind &&
+      (drag.kind === "bar"
+        ? initial.kind === "bar" && drag.opId === initial.opId
+        : initial.kind === "job" && drag.jobId === initial.jobId)
+        ? drag
+        : null
+    if (!cur) {
+      if (e.key === " " || e.key === "Spacebar") {
+        e.preventDefault()
+        e.stopPropagation()
+        if (blocked()) return
+        const d = describe(initial)
+        setDrag(d)
+        setAnnounce(
+          `Picked up ${initial.kind === "bar" ? data.ops[initial.opId].name : `job ${initial.jobId}`}. ${d.note}. Arrow keys move, Enter to preview, Escape to cancel.`
+        )
+      }
+      return
+    }
+    const k = e.key
+    if (
+      ![
+        "ArrowLeft",
+        "ArrowRight",
+        "ArrowUp",
+        "ArrowDown",
+        "Enter",
+        "Escape",
+        " ",
+      ].includes(k)
+    )
+      return
+    e.preventDefault()
+    e.stopPropagation()
+    if (k === "Escape") {
+      setDrag(null)
+      setAnnounce("Cancelled.")
+      return
+    }
+    if (k === "Enter" || k === " ") {
+      drop(cur)
+      return
+    }
+    const by =
+      (k === "ArrowLeft" ? -1 : k === "ArrowRight" ? 1 : 0) *
+      (e.shiftKey ? 5 : 1)
+    let next: DragState = cur
+    if (cur.kind === "bar") {
+      let row = cur.row
+      if ((k === "ArrowUp" || k === "ArrowDown") && spec.groupBy === "person") {
+        const i = personRows.indexOf(row)
+        row =
+          personRows[
+            Math.min(
+              personRows.length - 1,
+              Math.max(0, i + (k === "ArrowUp" ? -1 : 1))
+            )
+          ] ?? row
+      }
+      next = describe({
+        ...cur,
+        day: by ? addWorkingDays(cur.day, by) : cur.day,
+        row,
+      })
+      // Keep the target on screen.
+      const { days: vis, col: c } = live.current
+      if (
+        next.kind === "bar" &&
+        (next.day < vis[0] || next.day > vis[vis.length - 1])
+      )
+        glide(by * c)
+    } else {
+      next = describe({ ...cur, delta: cur.delta + by })
+    }
+    setDrag(next)
+    setAnnounce(next.note ?? "")
+  }
+
+  const dnd: Dnd = {
+    enabled: draggable,
+    drag,
+    barDown: (e, b, rowId) =>
+      startPointerDrag(e, {
+        kind: "bar",
+        opId: b.op.id,
+        fromRow: rowId,
+        row: rowId,
+        day: b.start,
+        span: Math.max(1, idx(b.end) - idx(b.start) + 1),
+      }),
+    barKey: (e, b, rowId) =>
+      keyDrag(e, {
+        kind: "bar",
+        opId: b.op.id,
+        fromRow: rowId,
+        row: rowId,
+        day: b.start,
+        span: Math.max(1, idx(b.end) - idx(b.start) + 1),
+      }),
+    gripDown: (e, jobId) =>
+      startPointerDrag(e, { kind: "job", jobId, delta: 0 }),
+    gripKey: (e, jobId) => keyDrag(e, { kind: "job", jobId, delta: 0 }),
+    consumeClick: () => justDragged.current,
+  }
 
   const onKeyDown = (e: React.KeyboardEvent) => {
     const k = e.key
@@ -344,6 +720,7 @@ export function Gantt({
                 uid={uid}
                 groupBy={spec.groupBy}
                 onAsk={(t) => send(t)}
+                dnd={dnd}
               />
             ))}
         </div>
@@ -362,7 +739,35 @@ export function Gantt({
         </Button>
       )}
 
-      <Legend flags={flags} />
+      {preview && (
+        <GanttPreview
+          preview={preview}
+          onApply={() => {
+            const logId = applyMove(
+              preview.title,
+              preview.changes,
+              preview.action
+            )
+            setPreview({ ...preview, status: "done", logId })
+            setAnnounce(`Done: ${preview.title}.`)
+          }}
+          onCancel={() => {
+            setPreview(null)
+            timeline?.focus()
+          }}
+          onUndo={() => {
+            if (preview.logId) undo(preview.logId)
+            setPreview({ ...preview, status: "undone" })
+            setAnnounce("Undone.")
+          }}
+        />
+      )}
+
+      <span className="sr-only" aria-live="assertive">
+        {announce}
+      </span>
+
+      <Legend flags={flags} draggable={draggable} />
     </div>
   )
 }
@@ -730,6 +1135,7 @@ function GanttRowView({
   uid,
   groupBy,
   onAsk,
+  dnd,
 }: {
   row: GanttRow
   /** Rendered days: the visible window plus a buffer day each side. */
@@ -744,8 +1150,12 @@ function GanttRowView({
   uid: string
   groupBy: "job" | "workCentre" | "person"
   onAsk: (text: string) => void
+  dnd: Dnd
 }) {
   const n = days.length
+  const drag = dnd.drag
+  const jobDrag = drag?.kind === "job" && drag.jobId === row.id ? drag : null
+  const barDrag = drag?.kind === "bar" ? drag : null
   const width = col * n
   const lane = new Map(row.bars.map((b, i) => [b.op.id, i]))
   const lanesH = row.bars.length * LANE
@@ -783,33 +1193,60 @@ function GanttRowView({
         "focus-within:[--gantt-bg:color-mix(in_oklch,var(--gantt-surface)_95.5%,var(--foreground))]"
       )}
     >
-      <button
-        type="button"
-        onClick={labelClick}
-        style={{ width: LABEL_COL }}
-        className="group/label shrink-0 py-2 pr-3 pl-2 text-left text-sm leading-[18px]"
-      >
-        {groupBy === "job" ? (
-          <>
-            <span className="block font-medium group-hover/label:underline">
-              Job {row.id}
-            </span>
-            <span className="block truncate text-xs leading-4 text-muted-foreground transition-colors group-hover/row:text-foreground/70">
-              {data.jobs[row.id].customer}
-            </span>
-          </>
-        ) : (
-          <span className="block truncate font-medium group-hover/label:underline">
-            {row.label}
-          </span>
+      <div className="relative flex shrink-0" style={{ width: LABEL_COL }}>
+        {dnd.enabled && groupBy === "job" && (
+          <button
+            type="button"
+            aria-label={`Move job ${row.id}`}
+            aria-pressed={!!jobDrag}
+            title="Drag to move the whole job"
+            onPointerDown={(e) => dnd.gripDown(e, row.id)}
+            onKeyDown={(e) => dnd.gripKey(e, row.id)}
+            onKeyUp={(e) => e.key === " " && e.preventDefault()}
+            className={cn(
+              "absolute top-1/2 left-0 flex h-8 w-3.5 -translate-y-1/2 cursor-grab touch-none items-center justify-center rounded text-muted-foreground opacity-0 transition-opacity group-hover/row:opacity-100 focus-visible:opacity-100 active:cursor-grabbing [@media(pointer:coarse)]:opacity-100",
+              jobDrag && "opacity-100"
+            )}
+          >
+            <IconGripVertical className="size-3.5" aria-hidden />
+          </button>
         )}
-        {row.sub && (
-          <span className="block text-xs text-muted-foreground">{row.sub}</span>
-        )}
-      </button>
+        <button
+          type="button"
+          onClick={labelClick}
+          className="group/label min-w-0 flex-1 py-2 pr-3 pl-3.5 text-left text-sm leading-[18px]"
+        >
+          {groupBy === "job" ? (
+            <>
+              <span className="block font-medium group-hover/label:underline">
+                Job {row.id}
+              </span>
+              <span className="block truncate text-xs leading-4 text-muted-foreground transition-colors group-hover/row:text-foreground/70">
+                {data.jobs[row.id].customer}
+              </span>
+            </>
+          ) : (
+            <span className="block truncate font-medium group-hover/label:underline">
+              {row.label}
+            </span>
+          )}
+          {row.sub && (
+            <span className="block text-xs text-muted-foreground">
+              {row.sub}
+            </span>
+          )}
+        </button>
+      </div>
 
       <div
-        className="relative flex-1 overflow-hidden"
+        data-gantt-row={row.id}
+        className={cn(
+          "relative flex-1 overflow-hidden",
+          barDrag &&
+            barDrag.row === row.id &&
+            barDrag.row !== barDrag.fromRow &&
+            "bg-foreground/[0.03]"
+        )}
         style={{ height: Math.max(height, 44) }}
       >
         <div
@@ -968,8 +1405,20 @@ function GanttRowView({
                   render={
                     <button
                       type="button"
-                      onClick={() => onAsk(`Tell me about job ${b.op.jobId}`)}
-                      aria-label={`${b.op.name}, Job ${b.op.jobId}, ${fmtDay(b.start)}${st.late ? ", past due date" : ""}`}
+                      onClick={() => {
+                        if (dnd.consumeClick()) return
+                        onAsk(`Tell me about job ${b.op.jobId}`)
+                      }}
+                      onPointerDown={(e) => dnd.barDown(e, b, row.id)}
+                      onKeyDown={(e) => dnd.barKey(e, b, row.id)}
+                      onKeyUp={(e) => e.key === " " && e.preventDefault()}
+                      aria-roledescription={
+                        dnd.enabled ? "draggable step" : undefined
+                      }
+                      aria-pressed={
+                        dnd.enabled ? barDrag?.opId === b.op.id : undefined
+                      }
+                      aria-label={`${b.op.name}, Job ${b.op.jobId}, ${fmtDay(b.start)}${st.late ? ", past due date" : ""}${dnd.enabled ? ". Press Space to move" : ""}`}
                       className={cn(
                         "absolute z-20 flex items-center gap-1 overflow-hidden rounded-md px-1.5 text-left text-xs font-medium text-white transition-[filter] duration-150 hover:brightness-110",
                         st.hold
@@ -983,7 +1432,11 @@ function GanttRowView({
                         st.ooo && "shadow-[inset_3px_0_0_var(--bad)]",
                         st.pushed && "outline-2 outline-bad outline-dashed",
                         clipL && "rounded-l-none",
-                        clipR && "rounded-r-none"
+                        clipR && "rounded-r-none",
+                        dnd.enabled &&
+                          "cursor-grab touch-pan-y active:cursor-grabbing",
+                        ((barDrag && barDrag.opId === b.op.id) || jobDrag) &&
+                          "opacity-25"
                       )}
                       style={{ left: g.x, width: g.w, top: g.y, height: BAR }}
                     >
@@ -1042,6 +1495,81 @@ function GanttRowView({
               </Tooltip>
             )
           })}
+
+          {/* Drag ghost: a dashed outline where the step would go, with a label that follows */}
+          {barDrag &&
+            barDrag.row === row.id &&
+            (() => {
+              const i = idx(barDrag.day)
+              if (i >= n || barDrag.day < days[0]) return null
+              const own = row.bars.find((b) => b.op.id === barDrag.opId)
+              const y = own ? (lane.get(own.op.id) ?? 0) * LANE + 3 : 3
+              const x = i * col + 2
+              const w = Math.max(10, barDrag.span * col - 4)
+              return (
+                <>
+                  <span
+                    aria-hidden
+                    className={cn(
+                      "pointer-events-none absolute z-40 rounded-md border-2 border-dashed",
+                      barDrag.refused
+                        ? "border-bad bg-bad/10"
+                        : "border-foreground/60 bg-foreground/[0.06]"
+                    )}
+                    style={{ left: x, width: w, top: y, height: BAR }}
+                  />
+                  <span
+                    aria-hidden
+                    className={cn(
+                      "pointer-events-none absolute z-50 rounded-full px-2 text-[11px] leading-5 font-medium whitespace-nowrap shadow-sm",
+                      barDrag.refused
+                        ? "bg-bad text-white"
+                        : "bg-foreground text-background"
+                    )}
+                    style={{ left: x + w + 6, top: y }}
+                  >
+                    {barDrag.note}
+                  </span>
+                </>
+              )
+            })()}
+          {jobDrag &&
+            row.bars.map((b, k) => {
+              if (!inStrip(b)) return null
+              const g = geo(b)
+              const ns = addWorkingDays(b.start, jobDrag.delta)
+              const i = idx(ns)
+              if (i >= n || ns < days[0]) return null
+              const x = i * col + 2
+              return (
+                <span key={`ghost-${b.op.id}`}>
+                  <span
+                    aria-hidden
+                    className={cn(
+                      "pointer-events-none absolute z-40 rounded-md border-2 border-dashed",
+                      jobDrag.refused
+                        ? "border-bad bg-bad/10"
+                        : "border-foreground/60 bg-foreground/[0.06]"
+                    )}
+                    style={{ left: x, width: g.w, top: g.y, height: BAR }}
+                  />
+                  {k === 0 && (
+                    <span
+                      aria-hidden
+                      className={cn(
+                        "pointer-events-none absolute z-50 rounded-full px-2 text-[11px] leading-5 font-medium whitespace-nowrap shadow-sm",
+                        jobDrag.refused
+                          ? "bg-bad text-white"
+                          : "bg-foreground text-background"
+                      )}
+                      style={{ left: x + g.w + 6, top: g.y }}
+                    >
+                      {jobDrag.note}
+                    </span>
+                  )}
+                </span>
+              )
+            })}
 
           {/* Outside labels: on the side with room, on a halo so lines pass behind them */}
           {row.bars.map((b) => {
@@ -1161,8 +1689,10 @@ function GanttRowView({
 
 function Legend({
   flags,
+  draggable,
 }: {
   flags: { ooo: boolean; hold: boolean; material: boolean; tentative: boolean }
+  draggable?: boolean
 }) {
   const item = (swatch: React.ReactNode, label: string) => (
     <span className="flex items-center gap-1.5">
@@ -1202,7 +1732,8 @@ function Legend({
           "tentative (past the 2-week firm horizon)"
         )}
       <span className="ml-auto hidden text-muted-foreground/70 @[640px]:inline">
-        Shift-scroll to move · ⌘-scroll to zoom
+        {draggable ? "Drag a bar to move it · " : ""}Shift-scroll to move ·
+        ⌘-scroll to zoom
       </span>
     </div>
   )
