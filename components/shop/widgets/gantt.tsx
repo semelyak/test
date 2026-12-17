@@ -30,6 +30,8 @@ import {
 } from "@/components/ui/tooltip"
 import { useElementWidth } from "@/hooks/use-now"
 import {
+  addDays,
+  addWorkingDays,
   fmtCol,
   fmtDay,
   fmtDayNc,
@@ -39,7 +41,13 @@ import {
   workingDaysBetween,
   type ISODate,
 } from "@/lib/dates"
-import { ganttRows, personName, type GanttBar, type GanttRow } from "@/lib/shop"
+import {
+  ganttRows,
+  personName,
+  viewDays,
+  type GanttBar,
+  type GanttRow,
+} from "@/lib/shop"
 import { useShop } from "@/lib/store"
 import {
   dayNum,
@@ -65,6 +73,14 @@ const LANE = 24 // px per bar lane
 const BAR = 20
 const LABEL_COL = 150
 const MAX_ROWS = 10
+/** Signed number of working days from a to b. */
+function workdayDiff(a: ISODate, b: ISODate) {
+  if (a === b) return 0
+  return a < b
+    ? workingDaysBetween(a, addDays(b, -1)).length
+    : -workingDaysBetween(b, addDays(a, -1)).length
+}
+
 /** Rough text width of a 12 px label; good enough to decide where a label fits. */
 const textW = (s: string) => s.length * 6.3 + 8
 
@@ -78,37 +94,132 @@ export function Gantt({
   place?: Place
 }) {
   const send = useShop((s) => s.send)
-  const [view, setView] = useState<View>(() =>
-    initialView(spec.range, spec.window)
-  )
+  // Position = which working day is first on screen, plus a sub-day pixel offset
+  // so the timeline glides under a trackpad instead of jumping a day at a time.
+  const [pos, setPos] = useState<{ view: View; frac: number }>(() => ({
+    view: initialView(spec.range, spec.window),
+    frac: 0,
+  }))
+  const { view, frac } = pos
+  const setView: React.Dispatch<React.SetStateAction<View>> = (next) =>
+    setPos((p) => ({
+      view: typeof next === "function" ? next(p.view) : next,
+      frac: 0,
+    }))
   const [showAll, setShowAll] = useState(false)
   const [setAxis, width] = useElementWidth<HTMLDivElement>()
   const [timeline, setTimeline] = useState<HTMLDivElement | null>(null)
   const uid = useId().replace(/:/g, "")
 
-  const days = viewWindow(data, view)
-  const n = days.length
-  const col = width / Math.max(1, n)
-  const rows = ganttRows(data, spec.groupBy, days, { jobIds: spec.jobIds })
+  const days = viewWindow(data, view) // what is on screen
+  const col = width / Math.max(1, days.length)
+  // One working day of buffer either side, so content can slide in while panning.
+  const ext = viewWindow(data, {
+    start: addWorkingDays(view.start, -1),
+    span: view.span + 2,
+  })
+  const shift = Math.max(0, ext.indexOf(view.start)) * col + frac
+  const n = ext.length
+  // Stable rows: for the job view, which rows show, their order and their lanes are
+  // decided over a wide window, so panning moves bars instead of adding, dropping or
+  // reshuffling rows (and the table keeps its height).
+  const wideFrom = ext[0] < addDays(TODAY, -28) ? ext[0] : addDays(TODAY, -28)
+  const wideTo =
+    ext[n - 1] > addDays(TODAY, 91) ? ext[n - 1] : addDays(TODAY, 91)
+  const rows = ganttRows(
+    data,
+    spec.groupBy,
+    spec.groupBy === "job"
+      ? viewDays(data, "twoWeeks", { from: wideFrom, to: wideTo })
+      : ext,
+    { jobIds: spec.jobIds }
+  )
   const shown = showAll ? rows : rows.slice(0, MAX_ROWS)
   const idx = (d: ISODate) => {
-    const i = days.findIndex((x) => x >= d)
+    const i = ext.findIndex((x) => x >= d)
     return i === -1 ? n : i
   }
 
-  // Wheel / trackpad: horizontal (or shift) scroll moves through time, ⌘/Ctrl scroll zooms.
   const live = useRef({ days, col })
   useEffect(() => {
     live.current = { days, col }
   })
+
+  /** Move by pixels; whole columns roll into the start day, the rest stays as offset. */
+  const panPx = (px: number) =>
+    setPos((p) => {
+      const c = live.current.col
+      if (c <= 0) return p
+      let f = p.frac + px
+      let v = p.view
+      let guard = 0
+      while (f >= c && guard++ < 400) {
+        f -= c
+        v = pan(v, 1)
+      }
+      while (f < 0 && guard++ < 400) {
+        f += c
+        v = pan(v, -1)
+      }
+      return { view: v, frac: f }
+    })
+
+  // Eased glide for buttons and keys (ease-out, ~240 ms); a new gesture cancels it.
+  const anim = useRef<number | null>(null)
+  const cancelGlide = () => {
+    if (anim.current) cancelAnimationFrame(anim.current)
+    anim.current = null
+  }
+  const glide = (px: number) => {
+    cancelGlide()
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    if (reduce || !px) {
+      panPx(px)
+      return
+    }
+    const t0 = performance.now()
+    const dur = 240
+    let done = 0
+    const tick = (t: number) => {
+      const k = Math.min(1, (t - t0) / dur)
+      const eased = 1 - Math.pow(1 - k, 3)
+      const target = px * eased
+      panPx(target - done)
+      done = target
+      anim.current = k < 1 ? requestAnimationFrame(tick) : null
+    }
+    anim.current = requestAnimationFrame(tick)
+  }
+  const step = (dir: 1 | -1, page = true) =>
+    glide(dir * (page ? view.span : 1) * col)
+  const goToday = () => {
+    const target = toToday(view).start
+    const d = workdayDiff(view.start, target)
+    if (Math.abs(d) <= view.span * 2) glide(d * col - frac)
+    else setView(toToday)
+  }
+
+  // Wheel / trackpad. Each gesture locks to one axis: sideways moves the timeline,
+  // up-down scrolls the page — never both. ⌘/Ctrl + scroll zooms. Deltas are
+  // batched per animation frame so motion stays smooth.
   useEffect(() => {
     if (!timeline) return
-    let panAcc = 0
+    let lock: "x" | "y" | null = null
+    let unlock: ReturnType<typeof setTimeout> | undefined
+    let pending = 0
+    let raf = 0
     let zoomAcc = 0
+    const flush = () => {
+      raf = 0
+      const px = pending
+      pending = 0
+      if (px) panPx(px)
+    }
     const onWheel = (e: WheelEvent) => {
+      const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1
       if (e.ctrlKey || e.metaKey) {
         e.preventDefault()
-        zoomAcc += e.deltaY
+        zoomAcc += e.deltaY * unit
         if (Math.abs(zoomAcc) > 60) {
           const dir = zoomAcc < 0 ? 1 : -1
           zoomAcc = 0
@@ -118,38 +229,36 @@ export function Gantt({
         }
         return
       }
-      const dx =
-        Math.abs(e.deltaX) > Math.abs(e.deltaY)
-          ? e.deltaX
-          : e.shiftKey
-            ? e.deltaY
-            : 0
-      if (!dx) return
-      e.preventDefault()
-      panAcc += dx
-      const step = Math.max(12, live.current.col)
-      const moved = Math.trunc(panAcc / step)
-      if (moved) {
-        panAcc -= moved * step
-        setView((v) => pan(v, moved))
+      if (!lock) {
+        lock = e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY) ? "x" : "y"
       }
+      clearTimeout(unlock)
+      unlock = setTimeout(() => (lock = null), 180)
+      if (lock === "y") return // let the page scroll
+      e.preventDefault()
+      cancelGlide()
+      pending += (e.shiftKey && !e.deltaX ? e.deltaY : e.deltaX) * unit
+      if (!raf) raf = requestAnimationFrame(flush)
     }
     timeline.addEventListener("wheel", onWheel, { passive: false })
-    return () => timeline.removeEventListener("wheel", onWheel)
+    return () => {
+      timeline.removeEventListener("wheel", onWheel)
+      clearTimeout(unlock)
+      if (raf) cancelAnimationFrame(raf)
+    }
   }, [timeline])
 
   const onKeyDown = (e: React.KeyboardEvent) => {
     const k = e.key
     if (k === "ArrowLeft" || k === "ArrowRight") {
       e.preventDefault()
-      const dir = k === "ArrowLeft" ? -1 : 1
-      setView((v) => pan(v, dir * (e.shiftKey ? v.span : 1)))
+      step(k === "ArrowLeft" ? -1 : 1, e.shiftKey)
     } else if (k === "+" || k === "=") {
       setView((v) => zoomAround(v, days, zoomStep(v.span, 1)))
     } else if (k === "-" || k === "_") {
       setView((v) => zoomAround(v, days, zoomStep(v.span, -1)))
     } else if (k === "t" || k === "T") {
-      setView(toToday)
+      goToday()
     }
   }
 
@@ -172,19 +281,32 @@ export function Gantt({
         } as React.CSSProperties
       }
     >
-      <Toolbar view={view} days={days} setView={setView} place={place} />
+      <Toolbar
+        view={view}
+        days={days}
+        setView={setView}
+        place={place}
+        onStep={(dir) => step(dir)}
+        onToday={goToday}
+      />
 
       <div
         ref={setTimeline}
         tabIndex={0}
         role="group"
-        aria-label={`Timeline, ${fmtPeriod(days[0], days[n - 1])}. Arrow keys move, plus and minus zoom, T jumps to today.`}
+        aria-label={`Timeline, ${fmtPeriod(days[0], days[days.length - 1])}. Arrow keys move, plus and minus zoom, T jumps to today.`}
         aria-keyshortcuts="ArrowLeft ArrowRight + - T"
         onKeyDown={onKeyDown}
-        className="-mx-1 overflow-x-auto overflow-y-hidden rounded-xl px-1 outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+        className="-mx-1 rounded-xl px-1 outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
       >
-        <div className="min-w-[520px]">
-          <TimeAxis days={days} col={col} axisRef={setAxis} />
+        <div>
+          <TimeAxis
+            days={ext}
+            visible={days}
+            col={col}
+            shift={shift}
+            axisRef={setAxis}
+          />
 
           {!rows.length && (
             <div className="flex flex-col items-center gap-2 py-8 text-sm text-muted-foreground">
@@ -204,8 +326,10 @@ export function Gantt({
               <GanttRowView
                 key={row.id}
                 row={row}
-                days={days}
+                days={ext}
+                visible={days}
                 col={col}
+                shift={shift}
                 idx={idx}
                 data={data}
                 uid={uid}
@@ -250,11 +374,15 @@ function Toolbar({
   days,
   setView,
   place,
+  onStep,
+  onToday,
 }: {
   view: View
   days: ISODate[]
   setView: React.Dispatch<React.SetStateAction<View>>
   place: Place
+  onStep: (dir: 1 | -1) => void
+  onToday: () => void
 }) {
   const showsToday = days.includes(TODAY)
   const canIn = view.span > ZOOMS[0]
@@ -273,7 +401,7 @@ function Toolbar({
             variant="ghost"
             size="icon-sm"
             aria-label="Earlier"
-            onClick={() => setView((v) => pan(v, -v.span))}
+            onClick={() => onStep(-1)}
           >
             <IconChevronLeft />
           </Button>
@@ -283,7 +411,7 @@ function Toolbar({
             variant="ghost"
             size="sm"
             className={cn("px-2.5", showsToday && "text-muted-foreground")}
-            onClick={() => setView(toToday)}
+            onClick={onToday}
           >
             Today
           </Button>
@@ -293,7 +421,7 @@ function Toolbar({
             variant="ghost"
             size="icon-sm"
             aria-label="Later"
-            onClick={() => setView((v) => pan(v, v.span))}
+            onClick={() => onStep(1)}
           >
             <IconChevronRight />
           </Button>
@@ -454,76 +582,90 @@ function PeriodPicker({
 
 function TimeAxis({
   days,
+  visible,
   col,
+  shift,
   axisRef,
 }: {
   days: ISODate[]
+  visible: ISODate[]
   col: number
+  shift: number
   axisRef: (el: HTMLDivElement | null) => void
 }) {
   // Density: full "Mon 7" when there is room, the day number when tight, Mondays only when zoomed far out.
   const mode = col >= 52 ? "full" : col >= 22 ? "num" : "mondays"
+  const viewW = visible.length * col
+  // The current month stays pinned at the left (like a sticky header); later months
+  // appear where they start, unless they would crowd the pinned one or the edge.
   const monthStarts = days
-    .map((d, i) => ({ d, i }))
-    .filter(({ d, i }) => i === 0 || d.slice(0, 7) !== days[i - 1].slice(0, 7))
+    .map((d, i) => ({ d, i, x: i * col - shift }))
+    .filter(
+      ({ d, i, x }) =>
+        i > 0 &&
+        d.slice(0, 7) !== days[i - 1].slice(0, 7) &&
+        x > 76 &&
+        x < viewW - 58
+    )
   return (
     <div className="flex border-b border-foreground/[0.06]">
       <div style={{ width: LABEL_COL }} className="shrink-0" />
-      <div ref={axisRef} className="relative h-10 flex-1">
-        {monthStarts.map(({ d, i }, k) => {
-          const next = monthStarts[k + 1]
-          // Skip a month label that would crowd the next one.
-          if (next && (next.i - i) * col < 64) return null
-          return (
-            <span
-              key={d}
-              className="absolute top-0 text-[11px] font-medium whitespace-nowrap text-foreground/70"
-              style={{
-                left: Math.min(
-                  i * col + (i === 0 ? 0 : 4),
-                  Math.max(0, days.length * col - 58)
-                ),
-              }}
-            >
-              {monthLabel(d)}
-            </span>
-          )
-        })}
-        {days.map((d, i) => {
-          const isToday = d === TODAY
-          const monday = new Date(`${d}T00:00:00Z`).getUTCDay() === 1
-          if (mode === "mondays" && !monday && !isToday) return null
-          const label = mode === "full" ? fmtCol(d) : String(dayNum(d))
-          return (
-            <span
-              key={d}
-              className="absolute top-[18px] flex h-5 items-center justify-center"
-              style={
-                mode === "mondays"
-                  ? {
-                      left: i * col - 2,
-                      width: 28,
-                      justifyContent: "flex-start",
-                    }
-                  : { left: i * col, width: col }
-              }
-            >
+      <div ref={axisRef} className="relative h-10 flex-1 overflow-hidden">
+        <span className="absolute top-0 left-0 z-10 bg-[var(--gantt-surface)] pr-2 text-[11px] font-medium whitespace-nowrap text-foreground/70">
+          {monthLabel(visible[0])}
+        </span>
+        {monthStarts.map(({ d, x }) => (
+          <span
+            key={d}
+            className="absolute top-0 border-l border-foreground/15 pl-1 text-[11px] font-medium whitespace-nowrap text-foreground/70"
+            style={{ left: x }}
+          >
+            {monthLabel(d)}
+          </span>
+        ))}
+        <div
+          className="absolute inset-y-0 left-0 will-change-transform"
+          style={{
+            width: days.length * col,
+            transform: `translate3d(${-shift}px,0,0)`,
+          }}
+        >
+          {days.map((d, i) => {
+            const isToday = d === TODAY
+            const monday = new Date(`${d}T00:00:00Z`).getUTCDay() === 1
+            if (mode === "mondays" && !monday && !isToday) return null
+            const label = mode === "full" ? fmtCol(d) : String(dayNum(d))
+            return (
               <span
-                className={cn(
-                  "rounded-full px-1.5 text-xs leading-5 whitespace-nowrap tabular",
-                  isToday
-                    ? "bg-foreground font-medium text-background"
-                    : isWeekend(d)
-                      ? "text-muted-foreground/60"
-                      : "text-muted-foreground"
-                )}
-                title={isToday ? `Today, ${fmtDay(d)}` : fmtDay(d)}
+                key={d}
+                className="absolute top-[18px] flex h-5 items-center justify-center"
+                style={
+                  mode === "mondays"
+                    ? {
+                        left: i * col - 2,
+                        width: 28,
+                        justifyContent: "flex-start",
+                      }
+                    : { left: i * col, width: col }
+                }
               >
-                {label}
+                <span
+                  className={cn(
+                    "rounded-full px-1.5 text-xs leading-5 whitespace-nowrap tabular",
+                    isToday
+                      ? "bg-foreground font-medium text-background"
+                      : isWeekend(d)
+                        ? "text-muted-foreground/60"
+                        : "text-muted-foreground"
+                  )}
+                  title={isToday ? `Today, ${fmtDay(d)}` : fmtDay(d)}
+                >
+                  {label}
+                </span>
               </span>
-            </span>
-          )
-        })}
+            )
+          })}
+        </div>
       </div>
     </div>
   )
@@ -534,7 +676,9 @@ function TimeAxis({
 function GanttRowView({
   row,
   days,
+  visible,
   col,
+  shift,
   idx,
   data,
   uid,
@@ -542,8 +686,13 @@ function GanttRowView({
   onAsk,
 }: {
   row: GanttRow
+  /** Rendered days: the visible window plus a buffer day each side. */
   days: ISODate[]
+  /** The days actually on screen. */
+  visible: ISODate[]
   col: number
+  /** How far the rendered strip is slid left, in px. */
+  shift: number
   idx: (d: ISODate) => number
   data: ShopData
   uid: string
@@ -555,12 +704,16 @@ function GanttRowView({
   const lane = new Map(row.bars.map((b, i) => [b.op.id, i]))
   const lanesH = row.bars.length * LANE
   const markersBelow = row.markers.length > 0
+  const v0 = visible[0]
+  const v1 = visible[visible.length - 1]
   const dueOut =
-    row.due &&
-    (row.due < days[0] ? "before" : row.due > days[n - 1] ? "after" : undefined)
-  const height = lanesH + 6 + (markersBelow ? 18 : 0) + (dueOut ? 18 : 0)
+    row.due && (row.due < v0 ? "before" : row.due > v1 ? "after" : undefined)
+  // The bottom line is reserved whenever there could be something on it, so the row
+  // keeps its height while due dates and materials slide in and out of view.
+  const height = lanesH + 6 + (markersBelow || row.due ? 18 : 0)
   const sparse = col < 22 // far zoomed out: draw week lines only
 
+  const inStrip = (b: GanttBar) => !(b.end < days[0] || b.start > days[n - 1])
   const geo = (b: GanttBar) => {
     const s = Math.max(0, idx(b.start))
     const e = Math.min(n - 1, idx(b.end) === n ? n - 1 : idx(b.end))
@@ -609,270 +762,329 @@ function GanttRowView({
         )}
       </button>
 
-      <div className="relative flex-1" style={{ height: Math.max(height, 44) }}>
-        {/* Day columns: today tinted, weekends muted, tentative hatched; lines thin, Mondays a touch stronger */}
-        {days.map((d, i) => {
-          const monday = new Date(`${d}T00:00:00Z`).getUTCDay() === 1
-          return (
-            <div
-              key={d}
-              className={cn(
-                "absolute inset-y-0",
-                i > 0 &&
-                  (monday
-                    ? "border-l border-foreground/[0.08]"
-                    : !sparse && "border-l border-foreground/[0.035]"),
-                d === TODAY && "bg-foreground/[0.035]",
-                isWeekend(d) && "bg-muted/50",
-                d > FIRM_UNTIL && "pattern-hatch"
-              )}
-              style={{ left: i * col, width: col }}
-            />
-          )
-        })}
-
-        {/* Due line (under bars and labels) */}
-        {row.due && !dueOut && (
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <div
-                  className="absolute inset-y-0 z-10 w-0.5 rounded-full bg-bad/80"
-                  style={{
-                    left:
-                      (idx(row.due) + (days.includes(row.due) ? 1 : 0)) * col -
-                      1,
-                  }}
-                />
-              }
-            />
-            <TooltipContent>Due {fmtDay(row.due)}</TooltipContent>
-          </Tooltip>
-        )}
-
-        {/* Connectors: leave the step from its bottom edge, travel in the gap between lanes,
-            enter the next step from the top — never across a label. */}
-        <svg
-          className="pointer-events-none absolute inset-0 z-10 overflow-visible"
-          width={width}
-          height={height}
-          aria-hidden
+      <div
+        className="relative flex-1 overflow-hidden"
+        style={{ height: Math.max(height, 44) }}
+      >
+        <div
+          className="absolute inset-y-0 left-0 will-change-transform"
+          style={{ width, transform: `translate3d(${-shift}px,0,0)` }}
         >
-          <defs>
-            <marker
-              id={`arr-${uid}`}
-              viewBox="0 0 6 6"
-              refX="5"
-              refY="3"
-              markerWidth="6"
-              markerHeight="6"
-              orient="auto"
-            >
-              <path d="M0,0 L6,3 L0,6 z" className="fill-muted-foreground/80" />
-            </marker>
-            <marker
-              id={`arr-bad-${uid}`}
-              viewBox="0 0 6 6"
-              refX="5"
-              refY="3"
-              markerWidth="6"
-              markerHeight="6"
-              orient="auto"
-            >
-              <path d="M0,0 L6,3 L0,6 z" className="fill-bad" />
-            </marker>
-          </defs>
-          {groupBy === "job" &&
-            row.bars.flatMap((b) =>
-              b.op.after
-                .map((pid) => row.bars.find((x) => x.op.id === pid))
-                .filter((p): p is GanttBar => !!p)
-                .map((p) => {
-                  const a = geo(p)
-                  const z = geo(b)
-                  const below = z.y > a.y
-                  const sx = Math.max(a.x + 4, a.x + a.w - 8)
-                  const sy = below ? a.y + BAR : a.y
-                  const ex = z.x + Math.min(8, z.w / 2)
-                  const ey = below ? z.y - 1 : z.y + BAR + 1
-                  const gap = below ? z.y - 3 : z.y + BAR + 3
-                  const ooo = b.state.ooo?.id === p.op.id
-                  const d =
-                    Math.abs(ex - sx) < 2
-                      ? `M${sx},${sy} V${ey}`
-                      : `M${sx},${sy} V${gap} H${ex} V${ey}`
-                  return (
-                    <path
-                      key={`${p.op.id}>${b.op.id}`}
-                      d={d}
-                      fill="none"
-                      strokeWidth={ooo ? 1.5 : 1}
-                      strokeLinejoin="round"
-                      strokeDasharray={ooo ? "3 2" : undefined}
-                      className={
-                        ooo ? "stroke-bad" : "stroke-muted-foreground/60"
-                      }
-                      markerEnd={`url(#${ooo ? "arr-bad" : "arr"}-${uid})`}
-                    />
-                  )
-                })
-            )}
-          {row.markers.map((m) => {
-            const bar = row.bars.find((b) => b.op.id === m.opId)
-            const i = idx(m.day)
-            if (!bar || i >= n || m.day < days[0]) return null
-            const mx = i * col + 5
-            const my = lanesH + 8
-            const g = geo(bar)
-            const bx = Math.min(Math.max(mx, g.x + 6), g.x + g.w - 6)
+          {/* Day columns: today tinted, weekends muted, tentative hatched; lines thin, Mondays a touch stronger */}
+          {days.map((d, i) => {
+            const monday = new Date(`${d}T00:00:00Z`).getUTCDay() === 1
             return (
-              <path
-                key={m.name}
-                d={`M${mx},${my} H${bx} V${g.y + BAR}`}
-                fill="none"
-                strokeDasharray="1 3"
-                strokeLinecap="round"
-                strokeWidth={1.25}
-                className={m.late ? "stroke-bad" : "stroke-muted-foreground"}
+              <div
+                key={d}
+                className={cn(
+                  "absolute inset-y-0",
+                  i > 0 &&
+                    (monday
+                      ? "border-l border-foreground/[0.08]"
+                      : !sparse && "border-l border-foreground/[0.035]"),
+                  d === TODAY && "bg-foreground/[0.035]",
+                  isWeekend(d) && "bg-muted/50",
+                  d > FIRM_UNTIL && "pattern-hatch"
+                )}
+                style={{ left: i * col, width: col }}
               />
             )
           })}
-        </svg>
 
-        {/* Bars */}
-        {row.bars.map((b) => {
-          const g = geo(b)
-          const st = b.state
-          const iconsW =
-            (st.late ? 14 : 0) + (st.ooo ? 14 : 0) + (st.hold ? 14 : 0)
-          const tw = textW(b.label)
-          const inside = g.w >= tw + iconsW + 6
-          const clipL = b.start < days[0]
-          const clipR = b.end > days[n - 1]
-          return (
-            <Tooltip key={b.op.id}>
+          {/* Due line (under bars and labels) */}
+          {row.due && !dueOut && (
+            <Tooltip>
               <TooltipTrigger
                 render={
-                  <button
-                    type="button"
-                    onClick={() => onAsk(`Tell me about job ${b.op.jobId}`)}
-                    aria-label={`${b.op.name}, Job ${b.op.jobId}, ${fmtDay(b.start)}${st.late ? ", past due date" : ""}`}
-                    className={cn(
-                      "absolute z-20 flex items-center gap-1 overflow-hidden rounded-md px-1.5 text-left text-xs font-medium text-white transition-[filter] duration-150 hover:brightness-110",
-                      st.hold
-                        ? "bg-muted-foreground text-background"
-                        : st.late
-                          ? "bg-bad"
-                          : st.inProgress
-                            ? "bg-warning pattern-stripes text-foreground"
-                            : "bg-scheduled",
-                      st.hold && st.late && "ring-2 ring-bad",
-                      st.ooo && "shadow-[inset_3px_0_0_var(--bad)]",
-                      st.pushed && "outline-2 outline-bad outline-dashed",
-                      clipL && "rounded-l-none",
-                      clipR && "rounded-r-none"
-                    )}
-                    style={{ left: g.x, width: g.w, top: g.y, height: BAR }}
-                  >
-                    {st.late && (
-                      <IconAlertTriangle
-                        className="size-3 shrink-0"
-                        aria-hidden
-                      />
-                    )}
-                    {st.ooo && (
-                      <IconArrowsShuffle
-                        className="size-3 shrink-0"
-                        aria-hidden
-                      />
-                    )}
-                    {st.hold && (
-                      <IconPlayerPauseFilled
-                        className="size-3 shrink-0"
-                        aria-hidden
-                      />
-                    )}
-                    {inside && <span className="truncate">{b.label}</span>}
-                  </button>
+                  <div
+                    className="absolute inset-y-0 z-10 w-0.5 rounded-full bg-bad/80"
+                    style={{
+                      left:
+                        (idx(row.due) + (days.includes(row.due) ? 1 : 0)) *
+                          col -
+                        1,
+                    }}
+                  />
                 }
               />
-              <TooltipContent className="flex-col items-start gap-0">
-                <span className="font-medium">
-                  {b.op.name} · Job {b.op.jobId}
-                </span>
-                <span>
-                  {b.op.hours} h · {personName(data, b.op.personId)} ·{" "}
-                  {fmtDay(b.start)}
-                  {b.end !== b.start ? ` – ${fmtDay(b.end)}` : ""}
-                </span>
-                {st.ooo && (
-                  <span>
-                    out of order: starts before {st.ooo.name} ends
-                    {st.ooo.bookings[0]
-                      ? ` (${fmtDayNc(st.ooo.bookings[0].day)})`
-                      : " (not booked)"}
-                  </span>
-                )}
-                {data.materials
-                  .filter((m) => m.opId === b.op.id)
-                  .map((m) => (
-                    <span key={m.id}>
-                      {m.name}{" "}
-                      {m.state === "ordered"
-                        ? `ordered · ETA ${fmtDayNc(m.eta!)}`
-                        : m.state === "received"
-                          ? "here"
-                          : "not ordered"}
-                    </span>
-                  ))}
-              </TooltipContent>
+              <TooltipContent>Due {fmtDay(row.due)}</TooltipContent>
             </Tooltip>
-          )
-        })}
+          )}
 
-        {/* Outside labels: on the side with room, on a halo so lines pass behind them */}
-        {row.bars.map((b) => {
-          const g = geo(b)
-          const st = b.state
-          const iconsW =
-            (st.late ? 14 : 0) + (st.ooo ? 14 : 0) + (st.hold ? 14 : 0)
-          const tw = textW(b.label)
-          if (g.w >= tw + iconsW + 6) return null
-          const roomR = width - (g.x + g.w) - 4
-          const roomL = g.x - 4
-          const right = roomR >= tw || (roomL < tw && roomR >= roomL)
-          return (
-            <span
-              key={`${b.op.id}-l`}
-              className="pointer-events-none absolute z-30 truncate rounded px-1 text-xs leading-5 whitespace-nowrap text-foreground/85"
-              style={{
-                top: g.y,
-                background:
-                  "color-mix(in oklch, var(--gantt-bg) 92%, transparent)",
-                ...(right
-                  ? { left: g.x + g.w + 3, maxWidth: Math.max(0, roomR) }
-                  : { right: width - g.x + 3, maxWidth: Math.max(0, roomL) }),
-              }}
-            >
-              {b.label}
-            </span>
-          )
-        })}
+          {/* Connectors: leave the step from its bottom edge, travel in the gap between lanes,
+            enter the next step from the top — never across a label. */}
+          <svg
+            className="pointer-events-none absolute inset-0 z-10 overflow-visible"
+            width={width}
+            height={height}
+            aria-hidden
+          >
+            <defs>
+              <marker
+                id={`arr-${uid}`}
+                viewBox="0 0 6 6"
+                refX="5"
+                refY="3"
+                markerWidth="6"
+                markerHeight="6"
+                orient="auto"
+              >
+                <path
+                  d="M0,0 L6,3 L0,6 z"
+                  className="fill-muted-foreground/80"
+                />
+              </marker>
+              <marker
+                id={`arr-bad-${uid}`}
+                viewBox="0 0 6 6"
+                refX="5"
+                refY="3"
+                markerWidth="6"
+                markerHeight="6"
+                orient="auto"
+              >
+                <path d="M0,0 L6,3 L0,6 z" className="fill-bad" />
+              </marker>
+            </defs>
+            {groupBy === "job" &&
+              row.bars.flatMap((b) =>
+                b.op.after
+                  .map((pid) => row.bars.find((x) => x.op.id === pid))
+                  .filter((p): p is GanttBar => !!p)
+                  .filter((p) => inStrip(p) && inStrip(b))
+                  .map((p) => {
+                    const a = geo(p)
+                    const z = geo(b)
+                    const below = z.y > a.y
+                    const sx = Math.max(a.x + 4, a.x + a.w - 8)
+                    const sy = below ? a.y + BAR : a.y
+                    const ex = z.x + Math.min(8, z.w / 2)
+                    const ey = below ? z.y - 1 : z.y + BAR + 1
+                    const gap = below ? z.y - 3 : z.y + BAR + 3
+                    const ooo = b.state.ooo?.id === p.op.id
+                    const d =
+                      Math.abs(ex - sx) < 2
+                        ? `M${sx},${sy} V${ey}`
+                        : `M${sx},${sy} V${gap} H${ex} V${ey}`
+                    return (
+                      <path
+                        key={`${p.op.id}>${b.op.id}`}
+                        d={d}
+                        fill="none"
+                        strokeWidth={ooo ? 1.5 : 1}
+                        strokeLinejoin="round"
+                        strokeDasharray={ooo ? "3 2" : undefined}
+                        className={
+                          ooo ? "stroke-bad" : "stroke-muted-foreground/60"
+                        }
+                        markerEnd={`url(#${ooo ? "arr-bad" : "arr"}-${uid})`}
+                      />
+                    )
+                  })
+              )}
+            {row.markers.map((m) => {
+              const bar = row.bars.find((b) => b.op.id === m.opId)
+              const i = idx(m.day)
+              if (!bar || !inStrip(bar) || i >= n || m.day < days[0])
+                return null
+              const mx = i * col + 5
+              const my = lanesH + 8
+              const g = geo(bar)
+              const bx = Math.min(Math.max(mx, g.x + 6), g.x + g.w - 6)
+              return (
+                <path
+                  key={m.name}
+                  d={`M${mx},${my} H${bx} V${g.y + BAR}`}
+                  fill="none"
+                  strokeDasharray="1 3"
+                  strokeLinecap="round"
+                  strokeWidth={1.25}
+                  className={m.late ? "stroke-bad" : "stroke-muted-foreground"}
+                />
+              )
+            })}
+          </svg>
 
-        {/* Material markers, on their own line under the bars */}
-        {row.markers.map((m) => {
-          const i = idx(m.day)
-          const y = lanesH + 8
-          if (i >= n || m.day < days[0]) {
-            const after = i >= n
+          {/* Bars */}
+          {row.bars.map((b) => {
+            if (b.end < days[0] || b.start > days[n - 1]) return null
+            const g = geo(b)
+            const st = b.state
+            const iconsW =
+              (st.late ? 14 : 0) + (st.ooo ? 14 : 0) + (st.hold ? 14 : 0)
+            const tw = textW(b.label)
+            const inside = g.w >= tw + iconsW + 6
+            const clipL = b.start < days[0]
+            const clipR = b.end > days[n - 1]
+            return (
+              <Tooltip key={b.op.id}>
+                <TooltipTrigger
+                  render={
+                    <button
+                      type="button"
+                      onClick={() => onAsk(`Tell me about job ${b.op.jobId}`)}
+                      aria-label={`${b.op.name}, Job ${b.op.jobId}, ${fmtDay(b.start)}${st.late ? ", past due date" : ""}`}
+                      className={cn(
+                        "absolute z-20 flex items-center gap-1 overflow-hidden rounded-md px-1.5 text-left text-xs font-medium text-white transition-[filter] duration-150 hover:brightness-110",
+                        st.hold
+                          ? "bg-muted-foreground text-background"
+                          : st.late
+                            ? "bg-bad"
+                            : st.inProgress
+                              ? "bg-warning pattern-stripes text-foreground"
+                              : "bg-scheduled",
+                        st.hold && st.late && "ring-2 ring-bad",
+                        st.ooo && "shadow-[inset_3px_0_0_var(--bad)]",
+                        st.pushed && "outline-2 outline-bad outline-dashed",
+                        clipL && "rounded-l-none",
+                        clipR && "rounded-r-none"
+                      )}
+                      style={{ left: g.x, width: g.w, top: g.y, height: BAR }}
+                    >
+                      {st.late && (
+                        <IconAlertTriangle
+                          className="size-3 shrink-0"
+                          aria-hidden
+                        />
+                      )}
+                      {st.ooo && (
+                        <IconArrowsShuffle
+                          className="size-3 shrink-0"
+                          aria-hidden
+                        />
+                      )}
+                      {st.hold && (
+                        <IconPlayerPauseFilled
+                          className="size-3 shrink-0"
+                          aria-hidden
+                        />
+                      )}
+                      {inside && <span className="truncate">{b.label}</span>}
+                    </button>
+                  }
+                />
+                <TooltipContent className="flex-col items-start gap-0">
+                  <span className="font-medium">
+                    {b.op.name} · Job {b.op.jobId}
+                  </span>
+                  <span>
+                    {b.op.hours} h · {personName(data, b.op.personId)} ·{" "}
+                    {fmtDay(b.start)}
+                    {b.end !== b.start ? ` – ${fmtDay(b.end)}` : ""}
+                  </span>
+                  {st.ooo && (
+                    <span>
+                      out of order: starts before {st.ooo.name} ends
+                      {st.ooo.bookings[0]
+                        ? ` (${fmtDayNc(st.ooo.bookings[0].day)})`
+                        : " (not booked)"}
+                    </span>
+                  )}
+                  {data.materials
+                    .filter((m) => m.opId === b.op.id)
+                    .map((m) => (
+                      <span key={m.id}>
+                        {m.name}{" "}
+                        {m.state === "ordered"
+                          ? `ordered · ETA ${fmtDayNc(m.eta!)}`
+                          : m.state === "received"
+                            ? "here"
+                            : "not ordered"}
+                      </span>
+                    ))}
+                </TooltipContent>
+              </Tooltip>
+            )
+          })}
+
+          {/* Outside labels: on the side with room, on a halo so lines pass behind them */}
+          {row.bars.map((b) => {
+            if (b.end < days[0] || b.start > days[n - 1]) return null
+            const g = geo(b)
+            const st = b.state
+            const iconsW =
+              (st.late ? 14 : 0) + (st.ooo ? 14 : 0) + (st.hold ? 14 : 0)
+            const tw = textW(b.label)
+            if (g.w >= tw + iconsW + 6) return null
+            const roomR = width - (g.x + g.w) - 4
+            const roomL = g.x - 4
+            const right = roomR >= tw || (roomL < tw && roomR >= roomL)
+            return (
+              <span
+                key={`${b.op.id}-l`}
+                className="pointer-events-none absolute z-30 truncate rounded px-1 text-xs leading-5 whitespace-nowrap text-foreground/85"
+                style={{
+                  top: g.y,
+                  background:
+                    "color-mix(in oklch, var(--gantt-bg) 92%, transparent)",
+                  ...(right
+                    ? { left: g.x + g.w + 3, maxWidth: Math.max(0, roomR) }
+                    : { right: width - g.x + 3, maxWidth: Math.max(0, roomL) }),
+                }}
+              >
+                {b.label}
+              </span>
+            )
+          })}
+
+          {/* Material markers, on their own line under the bars */}
+          {row.markers.map((m) => {
+            const i = idx(m.day)
+            const y = lanesH + 8
+            if (m.day < v0 || m.day > v1) return null // pinned to the edge below
+            return (
+              <span key={m.name}>
+                <Tooltip>
+                  <TooltipTrigger
+                    render={
+                      <span
+                        className={cn(
+                          "absolute z-30 size-2.5 rounded-full ring-2 ring-[var(--gantt-bg)]",
+                          m.late ? "bg-bad" : "bg-foreground",
+                          !m.ordered &&
+                            "border border-dashed border-foreground bg-[var(--gantt-bg)]"
+                        )}
+                        style={{ left: i * col, top: y - 5 }}
+                      />
+                    }
+                  />
+                  <TooltipContent>
+                    {m.ordered
+                      ? `${m.name}: ETA ${fmtDay(m.day)}, needed at ${data.ops[m.opId!]?.name}${m.late ? ", holds the job past its due date" : ""}`
+                      : `${m.name}: not ordered yet, waits until ${fmtDay(m.day)}, needed at ${data.ops[m.opId!]?.name}`}
+                  </TooltipContent>
+                </Tooltip>
+                <span
+                  className="absolute z-30 rounded px-1 text-[11px] leading-4 whitespace-nowrap text-muted-foreground"
+                  style={{
+                    left: i * col + 12,
+                    top: y - 8,
+                    background: "var(--gantt-bg)",
+                  }}
+                >
+                  {m.name} · {fmtDayNc(m.day)}
+                </span>
+              </span>
+            )
+          })}
+        </div>
+
+        {/* Things outside the window, pinned to its edges on the bottom line */}
+        {row.markers
+          .filter((m) => m.day < v0 || m.day > v1)
+          .map((m) => {
+            const after = m.day > v1
             return (
               <span
                 key={m.name}
-                className={cn(
-                  "absolute z-30 flex items-center gap-1 rounded px-1 text-[11px] whitespace-nowrap text-muted-foreground",
-                  after ? "right-1" : "left-1"
-                )}
-                style={{ top: y - 7, background: "var(--gantt-bg)" }}
+                className="absolute z-30 flex items-center gap-1 rounded px-1 text-[11px] whitespace-nowrap text-muted-foreground"
+                style={{
+                  top: lanesH + 1,
+                  background: "var(--gantt-bg)",
+                  ...(after
+                    ? { right: dueOut === "after" ? 136 : 4 }
+                    : { left: dueOut === "before" ? 136 : 4 }),
+                }}
               >
                 {!after && "← "}
                 <IconPackage className="size-3" aria-hidden /> {m.name}{" "}
@@ -880,51 +1092,14 @@ function GanttRowView({
                 {after && " →"}
               </span>
             )
-          }
-          return (
-            <span key={m.name}>
-              <Tooltip>
-                <TooltipTrigger
-                  render={
-                    <span
-                      className={cn(
-                        "absolute z-30 size-2.5 rounded-full ring-2 ring-[var(--gantt-bg)]",
-                        m.late ? "bg-bad" : "bg-foreground",
-                        !m.ordered &&
-                          "border border-dashed border-foreground bg-[var(--gantt-bg)]"
-                      )}
-                      style={{ left: i * col, top: y - 5 }}
-                    />
-                  }
-                />
-                <TooltipContent>
-                  {m.ordered
-                    ? `${m.name}: ETA ${fmtDay(m.day)}, needed at ${data.ops[m.opId!]?.name}${m.late ? ", holds the job past its due date" : ""}`
-                    : `${m.name}: not ordered yet, waits until ${fmtDay(m.day)}, needed at ${data.ops[m.opId!]?.name}`}
-                </TooltipContent>
-              </Tooltip>
-              <span
-                className="absolute z-30 rounded px-1 text-[11px] leading-4 whitespace-nowrap text-muted-foreground"
-                style={{
-                  left: i * col + 12,
-                  top: y - 8,
-                  background: "var(--gantt-bg)",
-                }}
-              >
-                {m.name} · {fmtDayNc(m.day)}
-              </span>
-            </span>
-          )
-        })}
-
-        {/* Due date outside the window */}
+          })}
         {dueOut && (
           <span
             className={cn(
-              "absolute bottom-1 z-30 rounded px-1 text-xs whitespace-nowrap text-bad",
+              "absolute z-30 rounded px-1 text-xs whitespace-nowrap text-bad",
               dueOut === "after" ? "right-0" : "left-0"
             )}
-            style={{ background: "var(--gantt-bg)" }}
+            style={{ top: lanesH + 1, background: "var(--gantt-bg)" }}
           >
             {dueOut === "after"
               ? `due ${fmtDay(row.due!)} →`
