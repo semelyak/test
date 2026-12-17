@@ -122,6 +122,13 @@ export function Widget({
           place={place}
           // Bars move on the board and in chat answers; cards and previews stay read-only.
           draggable={place !== "card" && !overlayPlanId}
+          // On the board a reordered list is saved with the tile.
+          onReorder={
+            tile
+              ? (groupBy, ids) =>
+                  set({ rowOrder: { ...spec.rowOrder, [groupBy]: ids } })
+              : undefined
+          }
         />
       )
       break
@@ -193,6 +200,8 @@ export function Widget({
       subtitle={subtitle}
       menu={menu}
       place={place}
+      // The Gantt is tall: keep its title and date controls in reach while scrolling.
+      stickyHead={spec.type === "gantt" && place === "board"}
       meta={
         tile ? `Updated ${timeAgo((now - tile.updatedAt) / 60_000)}` : undefined
       }
@@ -319,13 +328,7 @@ function Settings({
             ]}
             onChange={(groupBy) => set({ groupBy })}
           />
-          <DropdownMenuSeparator />
-          <Radio
-            label="Range"
-            value={spec.range}
-            options={RANGES.slice(1)}
-            onChange={(range) => set({ range })}
-          />
+          {/* No Range here: the Gantt's own toolbar picks the period and scale. */}
         </>
       )
     case "attention":

@@ -20,6 +20,7 @@ export function WidgetFrame({
   menu,
   meta,
   place = "board",
+  stickyHead = false,
   className,
   children,
 }: {
@@ -29,6 +30,12 @@ export function WidgetFrame({
   /** Small, quiet status beside the menu, e.g. "Updated just now". */
   meta?: React.ReactNode
   place?: Place
+  /**
+   * Pin the header to the top of the scrolling pane while the widget scrolls
+   * under it. The pinned header is exactly 4rem tall (h-16), so a control
+   * strip inside the widget can stick directly beneath it.
+   */
+  stickyHead?: boolean
   className?: string
   children: React.ReactNode
 }) {
@@ -44,7 +51,21 @@ export function WidgetFrame({
       )}
     >
       <header
-        className={cn("flex items-start gap-3", raised ? "mb-4" : "mb-3")}
+        className={cn(
+          "flex items-start gap-3",
+          stickyHead
+            ? // The section's top padding moves inside the header, so the pinned
+              // header carries its own breathing room and covers what scrolls under it.
+              cn(
+                "sticky top-0 z-30 h-16 bg-card",
+                raised
+                  ? "-mx-5 -mt-5 rounded-t-2xl px-5 pt-5"
+                  : "-mx-4 -mt-4 rounded-t-xl bg-background px-4 pt-4"
+              )
+            : raised
+              ? "mb-4"
+              : "mb-3"
+        )}
       >
         <div className="min-w-0 flex-1">
           <h3
