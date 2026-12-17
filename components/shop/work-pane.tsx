@@ -29,15 +29,19 @@ export function WorkPane() {
       onValueChange={(v) => setTab(v as Tab)}
       className="flex min-h-0 flex-1 flex-col gap-0"
     >
-      <div className="flex items-center gap-2 border-b bg-card px-3 py-2">
-        <TabsList className="h-10 rounded-[10px]">
+      <div className="@container/tabbar flex items-center gap-2 border-b bg-card px-3 py-2">
+        <TabsList className="h-10 min-w-0 rounded-[10px]">
           <TabsTrigger value="board" className="px-2.5">
             <IconLayoutGrid className="size-3.5" />
-            Board
+            <span className="@max-[470px]/tabbar:sr-only @max-[470px]/tabbar:in-data-active:not-sr-only">
+              Board
+            </span>
           </TabsTrigger>
           <TabsTrigger value="needs" className="px-2.5">
             <IconBroadcast className="size-3.5 text-bad" />
-            Needs you
+            <span className="@max-[470px]/tabbar:sr-only @max-[470px]/tabbar:in-data-active:not-sr-only">
+              Needs you
+            </span>
             {openCount > 0 && (
               <Badge
                 variant="secondary"
@@ -49,18 +53,26 @@ export function WorkPane() {
           </TabsTrigger>
           <TabsTrigger value="activity" className="px-2.5">
             <IconHistory className="size-3.5" />
-            Activity
+            <span className="@max-[470px]/tabbar:sr-only @max-[470px]/tabbar:in-data-active:not-sr-only">
+              Activity
+            </span>
           </TabsTrigger>
           <TabsTrigger value="context" className="px-2.5">
             <IconBrain className="size-3.5" />
-            Context
+            <span className="@max-[470px]/tabbar:sr-only @max-[470px]/tabbar:in-data-active:not-sr-only">
+              Context
+            </span>
           </TabsTrigger>
         </TabsList>
         <div className="flex-1" />
         {tab === "board" && (
-          <Button variant="ghost" onClick={() => setPaletteOpen(true)}>
+          <Button
+            variant="ghost"
+            onClick={() => setPaletteOpen(true)}
+            className="shrink-0 @max-[560px]/tabbar:w-8 @max-[560px]/tabbar:px-0"
+          >
             <IconPlus data-icon="inline-start" />
-            Add view
+            <span className="@max-[560px]/tabbar:sr-only">Add view</span>
           </Button>
         )}
       </div>
@@ -94,18 +106,20 @@ function Board() {
     )
   }
   return (
-    <div className="grid grid-cols-1 gap-3 p-3 min-[1280px]:grid-cols-2">
-      {tiles.map((t) => (
-        <div
-          key={t.id}
-          className={cn(
-            "min-w-0",
-            t.width === "full" && "min-[1280px]:col-span-2"
-          )}
-        >
-          <Widget spec={t.spec} place="board" tile={t} />
-        </div>
-      ))}
+    <div className="@container/board">
+      <div className="grid grid-cols-1 gap-3 p-3 @[900px]/board:grid-cols-2">
+        {tiles.map((t) => (
+          <div
+            key={t.id}
+            className={cn(
+              "min-w-0",
+              t.width === "full" && "@[900px]/board:col-span-2"
+            )}
+          >
+            <Widget spec={t.spec} place="board" tile={t} />
+          </div>
+        ))}
+      </div>
     </div>
   )
 }

@@ -85,7 +85,7 @@ function ChatHeader() {
   const chat = chats.find((c) => c.id === activeId)
   const empty = !chat?.messages.length
   return (
-    <div className="flex items-center gap-1 border-b bg-card px-3 py-2">
+    <div className="@container/chat-head flex items-center gap-1 border-b bg-card px-3 py-2">
       <DropdownMenu>
         <Tooltip>
           <TooltipTrigger
@@ -156,9 +156,12 @@ function ChatHeader() {
                 variant="ghost"
                 disabled={!!answering || empty}
                 onClick={clearContext}
+                className="@max-[520px]/chat-head:w-8 @max-[520px]/chat-head:px-0"
               >
                 <IconEraser data-icon="inline-start" />
-                Clear context
+                <span className="@max-[520px]/chat-head:sr-only">
+                  Clear context
+                </span>
               </Button>
             </span>
           }
@@ -172,9 +175,13 @@ function ChatHeader() {
       <Tooltip>
         <TooltipTrigger
           render={
-            <Button variant="ghost" onClick={newChat}>
+            <Button
+              variant="ghost"
+              onClick={newChat}
+              className="@max-[520px]/chat-head:w-8 @max-[520px]/chat-head:px-0"
+            >
               <IconMessagePlus data-icon="inline-start" />
-              New chat
+              <span className="@max-[520px]/chat-head:sr-only">New chat</span>
             </Button>
           }
         />
