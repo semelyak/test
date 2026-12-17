@@ -105,9 +105,9 @@ function Header() {
   const { setPaletteOpen, recheckErp } = useShop.getState()
   return (
     <header className="flex items-center gap-3 px-4 pt-3 pb-2">
-      <div className="dusk-mesh relative flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-[10px] text-white">
-        <span aria-hidden className="grain absolute inset-0 opacity-25 mix-blend-overlay" />
-        <IconSparkles className="relative size-4" />
+      {/* Plain Dusk ink: the mesh glows only on the signature card. */}
+      <div className="flex size-8 shrink-0 items-center justify-center rounded-[10px] bg-(--dusk-ink) text-white dark:ring-1 dark:ring-white/10">
+        <IconSparkles className="size-4" />
       </div>
       <div className="min-w-0 flex-1">
         <h1 className="font-heading text-[15px] leading-5 font-semibold tracking-tight">

@@ -375,7 +375,7 @@ function MessageView({
   }
   return (
     <Message align="start">
-      <MessageAvatar className="dusk-mesh mt-0.5 size-6 min-w-6 self-start text-white">
+      <MessageAvatar className="mt-0.5 size-6 min-w-6 self-start bg-(--dusk-ink) text-white dark:ring-1 dark:ring-white/10">
         <IconSparkles className="size-3.5" />
       </MessageAvatar>
       <MessageContent className="gap-3">
