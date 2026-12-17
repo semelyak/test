@@ -60,7 +60,8 @@ export function widgetTitle(spec: WidgetSpec): {
     case "gantt":
       return {
         title: spec.title ?? `Gantt by ${GROUP_LABEL[spec.groupBy]}`,
-        subtitle: range(spec.range, spec.window),
+        // The toolbar shows the exact dates, so no range subtitle that would go stale.
+        subtitle: "",
       }
     case "attention":
       return {
@@ -113,7 +114,14 @@ export function Widget({
       body = <LoadGrid data={data} spec={spec} place={place} />
       break
     case "gantt":
-      body = <Gantt data={data} spec={spec} place={place} />
+      body = (
+        <Gantt
+          key={`${spec.range}|${spec.window?.from ?? ""}|${spec.window?.to ?? ""}`}
+          data={data}
+          spec={spec}
+          place={place}
+        />
+      )
       break
     case "attention":
       body = <Attention spec={spec} />
