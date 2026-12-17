@@ -1111,7 +1111,7 @@ function Toolbar({
       )}
       data-gantt-toolbar
     >
-      <div className="flex items-center rounded-full bg-muted/70 p-0.5">
+      <div className="flex items-center rounded-full bg-foreground/[0.05] p-0.5">
         <Tip tip="Earlier (←, Shift ← for a page)">
           <Button
             variant="ghost"
@@ -1158,7 +1158,7 @@ function Toolbar({
       <div
         role="radiogroup"
         aria-label="Time scale"
-        className="hidden items-center rounded-full bg-muted/70 p-0.5 @[560px]/gtb:flex"
+        className="hidden items-center rounded-full bg-foreground/[0.05] p-0.5 @[560px]/gtb:flex"
       >
         {SCALES.map((z) => {
           const on = view.span === z.span
@@ -1185,7 +1185,7 @@ function Toolbar({
           )
         })}
       </div>
-      <div className="flex items-center rounded-full bg-muted/70 p-0.5 @[560px]/gtb:hidden">
+      <div className="flex items-center rounded-full bg-foreground/[0.05] p-0.5 @[560px]/gtb:hidden">
         <Tip tip="Zoom out (−, or ⌘ scroll)">
           <Button
             variant="ghost"
@@ -1273,7 +1273,7 @@ function PeriodPicker({
             key={p.label}
             type="button"
             onClick={() => apply(p.view())}
-            className="rounded-lg px-2.5 py-1.5 text-left text-sm transition-colors hover:bg-muted"
+            className="rounded-lg px-2.5 py-1.5 text-left text-sm transition-colors hover:bg-foreground/[0.05]"
           >
             {p.label}
           </button>
@@ -1594,7 +1594,7 @@ function GanttRowView({
                       ? "border-l border-foreground/[0.08]"
                       : !sparse && "border-l border-foreground/[0.035]"),
                   d === TODAY && "bg-foreground/[0.035]",
-                  isWeekend(d) && "bg-muted/50",
+                  isWeekend(d) && "bg-foreground/[0.03]",
                   d > FIRM_UNTIL && "pattern-hatch"
                 )}
                 style={{ left: i * col, width: col }}

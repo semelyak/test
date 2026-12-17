@@ -52,7 +52,7 @@ import type { ChatMessage, Part } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { ActionButton } from "../action-button"
 import { Widget } from "../widget"
-import { FitCard, PlanCard } from "./cards"
+import { FitCard, PlanCard, PlanConfirm } from "./cards"
 import { JobForm } from "./job-form"
 
 export const EXAMPLES = [
@@ -69,7 +69,6 @@ export function ChatPane() {
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <ChatHeader />
-      <CatchUp />
       <Thread />
       <Composer />
     </div>
@@ -195,63 +194,64 @@ function ChatHeader() {
 
 /* ───────────── Catch-up: "While you were away" ───────────── */
 
-function CatchUp() {
+/**
+ * The assistant's welcome-back message: what changed in the shop since the last
+ * visit. Each row jumps to its card; the message scrolls away like any answer.
+ */
+function CatchUpNote() {
   const catchUp = useShop((s) => s.catchUp)
-  const { dismissCatchUp, openCatchUpItem } = useShop.getState()
+  const { openCatchUpItem } = useShop.getState()
   const [all, setAll] = useState(false)
-  if (catchUp.dismissed || !catchUp.items.length) return null
+  const n = catchUp.items.length
+  if (!n) return null
   const shown = all ? catchUp.items : catchUp.items.slice(0, 3)
   return (
-    <div className="mx-3 mb-1 rounded-xl bg-background p-3 dark:bg-background/50">
-      <div className="flex items-baseline gap-2">
-        <p className="text-sm font-medium">While you were away</p>
-        <p className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
-          last here {catchUp.lastHere}
-        </p>
-        <Button
-          variant="ghost"
-          size="xs"
-          className="-my-1 text-muted-foreground"
-          onClick={dismissCatchUp}
-        >
-          Dismiss
-        </Button>
+    <div className="flex flex-col gap-3">
+      <p className="max-w-[65ch] text-sm leading-[1.625] text-pretty">
+        <span className="font-medium">Welcome back.</span>{" "}
+        {n >= 3
+          ? "Two late materials have no floor fix, Powder Coating is overloaded tomorrow and the purchasing bot is waiting on you."
+          : `${n} thing${n === 1 ? "" : "s"} changed while you were away.`}{" "}
+        <span className="text-muted-foreground">
+          Last here {catchUp.lastHere}.
+        </span>
+      </p>
+      <div className="@container/cu rounded-xl bg-background p-1.5 dark:bg-background/50">
+        <ul className="flex max-h-56 flex-col overflow-y-auto">
+          {shown.map((it) => (
+            <li key={it.id}>
+              {/* Wide: label · text · time on one line. Narrow: the text leads, its
+                  label and time sit quietly underneath, so nothing truncates to mush. */}
+              <button
+                type="button"
+                onClick={() => openCatchUpItem(it)}
+                className="grid w-full grid-cols-[1fr_auto] items-baseline gap-x-2 rounded-lg px-2 py-1.5 text-left text-[13px] transition-colors outline-none hover:bg-foreground/[0.04] focus-visible:ring-2 focus-visible:ring-ring/50 @[440px]/cu:grid-cols-[6rem_1fr_auto]"
+              >
+                <span className="order-2 col-span-2 truncate text-xs text-muted-foreground @[440px]/cu:order-none @[440px]/cu:col-span-1">
+                  {it.label}
+                  <span className="@[440px]/cu:hidden"> · {it.time}</span>
+                </span>
+                <span className="col-span-2 min-w-0 truncate @[440px]/cu:col-span-1">
+                  {it.text}
+                </span>
+                <span className="hidden shrink-0 text-xs text-muted-foreground tabular @[440px]/cu:inline">
+                  {it.time}
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+        {n > 3 && (
+          <Button
+            variant="link"
+            size="xs"
+            className="mt-0.5 h-auto px-2 pb-1 text-muted-foreground"
+            onClick={() => setAll((v) => !v)}
+          >
+            {all ? "Show fewer" : `Show ${n - 3} more`}
+          </Button>
+        )}
       </div>
-      {catchUp.items.length >= 3 && (
-        <p className="mt-1 max-w-[65ch] text-[13px] leading-5 text-muted-foreground">
-          Two late materials have no floor fix, Powder Coating is overloaded
-          tomorrow and the purchasing bot is waiting on you.
-        </p>
-      )}
-      <ul className="mt-2 flex max-h-40 flex-col overflow-y-auto">
-        {shown.map((it) => (
-          <li key={it.id}>
-            <button
-              type="button"
-              onClick={() => openCatchUpItem(it)}
-              className="-mx-1.5 flex w-[calc(100%+0.75rem)] items-center gap-2 rounded-lg px-1.5 py-1 text-left text-[13px] transition-colors hover:bg-foreground/[0.04]"
-            >
-              <span className="w-24 shrink-0 truncate text-xs text-muted-foreground">
-                {it.label}
-              </span>
-              <span className="min-w-0 flex-1 truncate">{it.text}</span>
-              <span className="shrink-0 text-xs text-muted-foreground tabular">
-                {it.time}
-              </span>
-            </button>
-          </li>
-        ))}
-      </ul>
-      {catchUp.items.length > 3 && (
-        <Button
-          variant="link"
-          size="xs"
-          className="mt-1 h-auto px-0 text-muted-foreground"
-          onClick={() => setAll((v) => !v)}
-        >
-          {all ? "Show fewer" : `Show ${catchUp.items.length - 3} more`}
-        </Button>
-      )}
     </div>
   )
 }
@@ -272,7 +272,8 @@ function Thread() {
     <MessageScrollerProvider autoScroll key={chat?.id}>
       <MessageScroller className="min-h-0 flex-1">
         <MessageScrollerViewport>
-          <MessageScrollerContent className="gap-6 px-5 py-4">
+          {/* pb-12 clears the bottom fade (40px), so the last answer is never washed out. */}
+          <MessageScrollerContent className="gap-6 px-5 pt-4 pb-12">
             {!messages.length && (
               <MessageScrollerItem messageId="empty">
                 <div className="flex flex-col gap-5 pt-8 pb-2">
@@ -309,7 +310,10 @@ function Thread() {
               <MessageScrollerItem
                 key={m.id}
                 messageId={m.id}
-                scrollAnchor={m.role === "user"}
+                // Land on the latest question, or on the welcome-back catch-up.
+                scrollAnchor={
+                  m.role === "user" || m.parts.some((p) => p.kind === "catchUp")
+                }
               >
                 <MessageView
                   chatId={chat!.id}
@@ -427,6 +431,8 @@ function PartView({
       )
     case "fit":
       return <FitCard fit={p.fit} />
+    case "catchUp":
+      return <CatchUpNote />
     case "jobForm":
       return (
         <JobForm formId={p.formId} live={liveForms.get(p.formId) === msgId} />
@@ -453,7 +459,20 @@ function PartView({
           {p.text}
         </div>
       )
-    case "actions":
+    case "actions": {
+      // A plan's Apply/Cancel pair is a confirmation, not a row of suggestions.
+      const apply = p.actions.find((a) => a.run.kind === "applyPlan")
+      const cancel = p.actions.find((a) => a.run.kind === "cancelPlan")
+      if (apply?.run.kind === "applyPlan")
+        return (
+          <PlanConfirm
+            planId={apply.run.planId}
+            onApply={() => runAction(chatId, msgId, apply.id)}
+            onCancel={
+              cancel ? () => runAction(chatId, msgId, cancel.id) : undefined
+            }
+          />
+        )
       return (
         <div className="flex flex-wrap gap-2">
           {p.actions.map((a) => (
@@ -469,6 +488,7 @@ function PartView({
           ))}
         </div>
       )
+    }
   }
 }
 

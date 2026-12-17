@@ -33,7 +33,7 @@ import type { DraftStep, JobDraft, Priority } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
 const chip =
-  "inline-flex h-7 items-center gap-1 rounded-full border bg-background px-2.5 text-xs transition-colors hover:bg-secondary data-[on=true]:border-primary data-[on=true]:bg-primary data-[on=true]:text-primary-foreground"
+  "inline-flex h-7 items-center gap-1 rounded-full border bg-background px-2.5 text-xs transition-colors hover:bg-foreground/[0.05] data-[on=true]:border-primary data-[on=true]:bg-primary data-[on=true]:text-primary-foreground"
 
 function FieldBox({
   label,
@@ -329,7 +329,7 @@ export function JobForm({ formId, live }: { formId: string; live: boolean }) {
           return (
             <div
               key={s.id}
-              className="flex flex-col gap-1 rounded-md bg-muted/40 p-1.5"
+              className="flex flex-col gap-1 rounded-md bg-foreground/[0.03] p-1.5"
             >
               <div className="flex flex-wrap items-center gap-1.5">
                 <span className="w-4 text-xs text-muted-foreground">

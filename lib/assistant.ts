@@ -446,6 +446,11 @@ export function respond(ctx: AssistantContext, raw: string): Reply {
           effect: `${plan.title}: ${plan.effect}`,
           run: { kind: "applyPlan", planId: plan.id },
         }),
+        action({
+          label: "Cancel",
+          effect: "Nothing changes",
+          run: { kind: "cancelPlan", planId: plan.id },
+        }),
       ],
     })
     return {

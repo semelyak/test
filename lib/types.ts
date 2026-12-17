@@ -86,7 +86,8 @@ export type Patch = {
   absences?: Absence[]
 }
 
-export type PlanStatus = "pending" | "applied" | "refused" | "simulated"
+export type PlanStatus =
+  "pending" | "applied" | "refused" | "simulated" | "cancelled"
 
 export type Plan = {
   id: string
@@ -193,6 +194,7 @@ export type ChatActionDef = {
   effect?: string
   run:
     | { kind: "applyPlan"; planId: string }
+    | { kind: "cancelPlan"; planId: string }
     | { kind: "undo"; logId: string }
     | { kind: "ask"; text: string }
     | { kind: "createJob"; formId: string }
@@ -214,6 +216,8 @@ export type Part =
   | { kind: "jobForm"; formId: string }
   | { kind: "fit"; fit: FitResult }
   | { kind: "note"; tone: "warning" | "plain"; text: string }
+  /** The visit catch-up ("While you were away"), read from the store's catchUp. */
+  | { kind: "catchUp" }
 
 export type ChatMessage = {
   id: string

@@ -148,6 +148,19 @@ function buildInitial() {
     3
   )
 
+  // A new visit opens with the assistant catching you up, as the latest message in
+  // the chat you left off in. It scrolls away like any other answer.
+  if (seedCatchUp().length) {
+    const t = Date.now()
+    sickChat.messages.push({
+      id: newId("m"),
+      role: "assistant",
+      parts: [{ kind: "catchUp" }],
+      time: t,
+    })
+    sickChat.updatedAt = t
+  }
+
   return {
     data,
     plans,
@@ -389,6 +402,12 @@ export const useShop = create<State>((set, get) => {
       }
       markActionUsed(chatId, msgId, actionId)
       const run = act.run
+      // Apply and Cancel answer the same question: once one is chosen, both are spent.
+      if (run.kind === "applyPlan" || run.kind === "cancelPlan")
+        for (const p of msg?.parts ?? [])
+          if (p.kind === "actions")
+            for (const a of p.actions)
+              if (a.id !== actionId) markActionUsed(chatId, msgId, a.id)
       pushMessage(chatId, {
         id: newId("m"),
         role: "user",
@@ -432,6 +451,19 @@ export const useShop = create<State>((set, get) => {
             { kind: "actions", actions: [undoAction(logId)] },
           ],
           400
+        )
+        return
+      }
+      if (run.kind === "cancelPlan") {
+        const plan = get().plans[run.planId]
+        if (plan)
+          set((s) => ({
+            plans: { ...s.plans, [plan.id]: { ...plan, status: "cancelled" } },
+          }))
+        answer(
+          chatId,
+          () => [{ kind: "text", text: "Cancelled. Nothing was changed." }],
+          300
         )
         return
       }
@@ -761,13 +793,20 @@ export const useShop = create<State>((set, get) => {
     },
 
     applyMove: (title, changes, action) => {
-      const logId = commit(changes, { source: "click", command: "gantt.move", summary: title })
+      const logId = commit(changes, {
+        source: "click",
+        command: "gantt.move",
+        summary: title,
+      })
       // Drops are recorded in a fixed chat named "Board changes" (brief §2.5),
       // without switching away from the chat the person is in.
       const id = "chat-board"
       if (!get().chats.some((c) => c.id === id)) {
         set((st) => ({
-          chats: [...st.chats, { id, title: "Board changes", messages: [], updatedAt: now() }],
+          chats: [
+            ...st.chats,
+            { id, title: "Board changes", messages: [], updatedAt: now() },
+          ],
         }))
       }
       pushMessage(id, {
