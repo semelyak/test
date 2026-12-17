@@ -15,6 +15,7 @@ import { ERP_NAME } from "@/lib/seed"
 import { useShop } from "@/lib/store"
 import { ChatPane } from "./chat/chat-pane"
 import { CommandPalette } from "./command-palette"
+import { ThemeSwitcher } from "./theme-switcher"
 import { WorkPane } from "./work-pane"
 
 export function AppShell() {
@@ -53,6 +54,7 @@ function Header() {
           Prototype · live on {ERP_NAME} · {TODAY}
         </p>
       </div>
+      <ThemeSwitcher />
       <Button
         variant="outline"
         aria-label="⌘K command menu"
