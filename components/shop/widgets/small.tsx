@@ -64,7 +64,7 @@ export function People({
             <button
               type="button"
               onClick={() => send(`What is ${p.name.split(" ")[0]} doing?`)}
-              className="flex w-full items-center gap-2 rounded-md px-1.5 py-1.5 text-left text-sm hover:bg-secondary"
+              className="flex w-full items-center gap-2 rounded-md px-1.5 py-1.5 text-left text-sm hover:bg-foreground/[0.04]"
             >
               <span
                 className={cn(
@@ -152,7 +152,7 @@ export function JobsList({
             <tr
               key={j.id}
               onClick={() => send(`Tell me about job ${j.id}`)}
-              className="cursor-pointer border-t align-top hover:bg-secondary"
+              className="cursor-pointer border-t align-top hover:bg-foreground/[0.04]"
             >
               <td className="py-1">
                 <span className="font-medium">{j.id}</span>
@@ -175,7 +175,7 @@ export function JobsList({
                 {fmtDay(j.due)}
               </td>
               <td className="py-2">
-                <div className="h-1.5 w-20 overflow-hidden rounded-full bg-muted">
+                <div className="h-1.5 w-20 overflow-hidden rounded-full bg-foreground/[0.08]">
                   <div
                     className={cn("h-full", late ? "bg-bad" : "bg-ok")}
                     style={{

@@ -176,7 +176,7 @@ export function KpiTiles({
             onClick={() => send(t.ask)}
             className={cn(
               "-m-2 flex flex-col items-start rounded-xl p-2 text-left transition-[background-color,transform] duration-150 ease-out",
-              clickable && "hover:bg-muted/70 active:scale-[0.98]"
+              clickable && "hover:bg-foreground/[0.04] active:scale-[0.98]"
             )}
           >
             <span className="flex items-center gap-1.5 text-[13px] whitespace-nowrap text-muted-foreground">

@@ -318,10 +318,11 @@ function PersonRow({
                   onClick={() => onAsk(row, c)}
                   className={cn(
                     cellBase,
-                    // Free and off days stay out of the way: an outline, not a pill.
+                    // Free and off days stay out of the way: an outline, not a pill. Tints are
+                    // relative to the ink, so cells read on the white board and on grey chat cards.
                     state === "free" || state === "off" || state === "empty"
-                      ? "text-muted-foreground ring-1 ring-foreground/[0.07] ring-inset hover:bg-muted/60"
-                      : "bg-muted/70 text-foreground hover:bg-muted dark:bg-muted/50",
+                      ? "text-muted-foreground ring-1 ring-foreground/[0.1] ring-inset hover:bg-foreground/[0.04]"
+                      : "bg-foreground/[0.05] text-foreground hover:bg-foreground/[0.08] dark:bg-foreground/[0.08]",
                     state === "off" && "text-muted-foreground/80",
                     c.day > FIRM_UNTIL && "pattern-hatch"
                   )}
@@ -335,7 +336,7 @@ function PersonRow({
                           ? "bg-bad/20 dark:bg-bad/25"
                           : state === "tight"
                             ? "bg-warning/35"
-                            : "bg-foreground/[0.08] dark:bg-foreground/[0.12]"
+                            : "bg-foreground/[0.1] dark:bg-foreground/[0.14]"
                       )}
                       style={{ width: `${Math.min(1, fill) * 100}%` }}
                     />
@@ -402,7 +403,7 @@ function WeekCell({
       ) : (
         <span
           aria-hidden
-          className="relative h-1 w-12 overflow-hidden rounded-full bg-foreground/[0.07]"
+          className="relative h-1 w-12 overflow-hidden rounded-full bg-foreground/[0.1]"
         >
           <span
             className={cn(

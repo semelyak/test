@@ -1,6 +1,12 @@
 "use client"
 
-import { IconCalendarCheck, IconCalendarX, IconBolt } from "@tabler/icons-react"
+import {
+  IconBolt,
+  IconCalendarCheck,
+  IconCalendarX,
+  IconCheck,
+  IconX,
+} from "@tabler/icons-react"
 import { useState } from "react"
 
 import { Button } from "@/components/ui/button"
@@ -15,6 +21,7 @@ const STATUS_LABEL = {
   applied: "Applied",
   refused: "Refused",
   simulated: "Simulated",
+  cancelled: "Cancelled",
 } as const
 
 export function PlanCard({ planId }: { planId: string }) {
@@ -37,7 +44,8 @@ export function PlanCard({ planId }: { planId: string }) {
               plan.status === "pending" && "bg-warning",
               plan.status === "applied" && "bg-ok",
               plan.status === "refused" && "bg-bad",
-              plan.status === "simulated" && "bg-muted-foreground"
+              (plan.status === "simulated" || plan.status === "cancelled") &&
+                "bg-muted-foreground"
             )}
           />
           <span className={cn(plan.status === "applied" && "text-ok")}>
@@ -75,6 +83,80 @@ export function PlanCard({ planId }: { planId: string }) {
           {all ? "Fewer" : `All ${changes.length} changes`}
         </Button>
       )}
+    </div>
+  )
+}
+
+/**
+ * The yes/no moment for a plan: what it will do, then Cancel and Apply side by side.
+ * Once answered it settles into a one-line record of the choice.
+ */
+export function PlanConfirm({
+  planId,
+  onApply,
+  onCancel,
+}: {
+  planId: string
+  onApply: () => void
+  onCancel?: () => void
+}) {
+  const plan = useShop((s) => s.plans[planId])
+  if (!plan) return null
+  if (plan.status !== "pending") {
+    const applied = plan.status === "applied"
+    const Icon = applied ? IconCheck : IconX
+    return (
+      <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
+        <Icon
+          aria-hidden
+          className={cn(
+            "size-4",
+            applied ? "text-ok" : "text-muted-foreground"
+          )}
+        />
+        {applied
+          ? "Applied"
+          : plan.status === "cancelled"
+            ? "Cancelled · nothing changed"
+            : STATUS_LABEL[plan.status]}
+      </p>
+    )
+  }
+  const n = plan.changes.length
+  // "5 change(s) · no job slips" → heading "Apply 5 changes?", detail "No job slips".
+  const rest = plan.effect.replace(/^\d+ change\(s\)\s*(·\s*)?/, "")
+  const detail = rest && rest.charAt(0).toUpperCase() + rest.slice(1)
+  return (
+    <div
+      role="group"
+      aria-label="Confirm plan"
+      className="flex flex-wrap items-center gap-x-4 gap-y-3 rounded-xl p-3 pl-4 ring-1 ring-foreground/15 ring-inset"
+    >
+      <div className="min-w-0 flex-1 basis-56">
+        <p className="text-sm font-medium">
+          {n ? `Apply ${n} change${n === 1 ? "" : "s"}?` : "Apply this plan?"}
+        </p>
+        {detail && (
+          <p className="mt-0.5 text-[13px] leading-5 text-pretty text-muted-foreground">
+            {detail}
+          </p>
+        )}
+      </div>
+      <div className="ml-auto flex gap-2">
+        {onCancel && (
+          <Button
+            variant="ghost"
+            onClick={onCancel}
+            className="active:scale-[0.97]"
+          >
+            Cancel
+          </Button>
+        )}
+        <Button onClick={onApply} className="active:scale-[0.97]">
+          <IconBolt data-icon="inline-start" />
+          Apply
+        </Button>
+      </div>
     </div>
   )
 }

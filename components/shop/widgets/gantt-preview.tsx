@@ -67,7 +67,7 @@ export function GanttPreview({
               "rounded-2xl bg-popover text-popover-foreground shadow-[0_16px_40px_-12px_rgb(0_0_0/0.22),0_2px_6px_rgb(0_0_0/0.06)] ring-1 ring-foreground/[0.06] duration-150 ease-out zoom-in-[0.97]",
               origin === "top" ? "origin-top-left" : "origin-bottom-left"
             )
-          : "rounded-xl bg-muted/60 duration-200 slide-in-from-top-1 dark:bg-muted/40"
+          : "rounded-xl bg-foreground/[0.04] duration-200 slide-in-from-top-1 dark:bg-foreground/[0.06]"
       )}
     >
       <p className="font-heading text-sm font-medium tracking-tight">
