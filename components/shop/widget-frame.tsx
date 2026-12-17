@@ -67,21 +67,18 @@ export function WidgetFrame({
               : "mb-3"
         )}
       >
-        <div className="min-w-0 flex-1">
-          <h3
-            className={cn(
-              "truncate font-heading leading-5 font-medium tracking-tight",
-              raised ? "text-[15px]" : "text-sm"
-            )}
-          >
-            {title}
-          </h3>
-          {subtitle && (
-            <p className="mt-0.5 truncate text-xs text-muted-foreground">
-              {subtitle}
-            </p>
+        {/* Two-tone header: the title in ink, its range in a quieter tone on the same line. */}
+        <h3
+          className={cn(
+            "min-w-0 flex-1 truncate font-heading leading-5 tracking-tight",
+            raised ? "text-[15px]" : "text-sm"
           )}
-        </div>
+        >
+          <span className="font-medium">{title}</span>
+          {subtitle && (
+            <span className="text-muted-foreground"> · {subtitle}</span>
+          )}
+        </h3>
         {meta && (
           <span className="mt-0.5 hidden shrink-0 text-xs text-muted-foreground/80 @[420px]:inline">
             {meta}
