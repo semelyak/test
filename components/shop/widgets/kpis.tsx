@@ -1,6 +1,6 @@
 "use client"
 
-import { ClockIcon, TriangleAlertIcon } from "lucide-react"
+import { IconClock, IconAlertTriangle } from "@tabler/icons-react"
 
 import { kpis } from "@/lib/shop"
 import { useShop } from "@/lib/store"
@@ -58,7 +58,7 @@ export function KpiTiles({
     <div className="grid grid-cols-2 gap-2 @[640px]:grid-cols-4">
       {tiles.map((t) => {
         const on = t.value > 0
-        const Icon = t.tone === "bad" ? TriangleAlertIcon : ClockIcon
+        const Icon = t.tone === "bad" ? IconAlertTriangle : IconClock
         const clickable = on && place !== "card"
         return (
           <button

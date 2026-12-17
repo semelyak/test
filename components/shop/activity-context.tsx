@@ -1,6 +1,6 @@
 "use client"
 
-import { Trash2Icon } from "lucide-react"
+import { IconTrash } from "@tabler/icons-react"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -83,7 +83,7 @@ export function ContextTab() {
               size="sm"
               onClick={() => deleteChat(chat.id)}
             >
-              <Trash2Icon data-icon="inline-start" />
+              <IconTrash data-icon="inline-start" />
               Delete chat
             </Button>
           )}
@@ -134,7 +134,7 @@ export function ContextTab() {
                 }))
               }
             >
-              <Trash2Icon />
+              <IconTrash />
             </Button>
           </div>
         ))}

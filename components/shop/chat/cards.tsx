@@ -1,6 +1,6 @@
 "use client"
 
-import { CalendarCheckIcon, CalendarXIcon, ZapIcon } from "lucide-react"
+import { IconCalendarCheck, IconCalendarX, IconBolt } from "@tabler/icons-react"
 import { useState } from "react"
 
 import { Badge } from "@/components/ui/badge"
@@ -35,7 +35,7 @@ export function PlanCard({ planId }: { planId: string }) {
       )}
     >
       <div className="mb-1 flex items-center gap-1.5 text-xs text-muted-foreground">
-        <ZapIcon className="size-3.5" />
+        <IconBolt className="size-3.5" />
         Plan
         <span className="flex-1" />
         <Badge variant={plan.status === "pending" ? "default" : "secondary"}>
@@ -64,7 +64,7 @@ export function PlanCard({ planId }: { planId: string }) {
 
 export function FitCard({ fit }: { fit: FitResult }) {
   const data = useShop((s) => s.data)
-  const Icon = fit.feasible ? CalendarCheckIcon : CalendarXIcon
+  const Icon = fit.feasible ? IconCalendarCheck : IconCalendarX
   return (
     <div
       className={cn(

@@ -1,6 +1,6 @@
 "use client"
 
-import { TriangleAlertIcon } from "lucide-react"
+import { IconAlertTriangle } from "@tabler/icons-react"
 
 import { Badge } from "@/components/ui/badge"
 import { addDays, fmtDay, fmtDayNc, rangeBounds, TODAY } from "@/lib/dates"
@@ -167,7 +167,7 @@ export function JobsList({
               </td>
               <td className={cn("py-1 whitespace-nowrap", late && "text-bad")}>
                 {late && (
-                  <TriangleAlertIcon
+                  <IconAlertTriangle
                     className="mr-1 inline size-3"
                     aria-hidden
                   />

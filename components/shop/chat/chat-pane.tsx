@@ -1,17 +1,17 @@
 "use client"
 
 import {
-  EraserIcon,
-  MessageSquarePlusIcon,
-  MessagesSquareIcon,
-  MicIcon,
-  SendIcon,
-  SparklesIcon,
-  SquareIcon,
-  Trash2Icon,
-  Volume2Icon,
-  VolumeXIcon,
-} from "lucide-react"
+  IconEraser,
+  IconMessagePlus,
+  IconMessages,
+  IconMicrophone,
+  IconSend,
+  IconSparkles,
+  IconPlayerStopFilled,
+  IconTrash,
+  IconVolume,
+  IconVolumeOff,
+} from "@tabler/icons-react"
 import { useState } from "react"
 
 import { Badge } from "@/components/ui/badge"
@@ -88,21 +88,28 @@ function ChatHeader() {
     <div className="flex items-center gap-1 border-b bg-card px-3 py-2">
       <DropdownMenu>
         <Tooltip>
-          <TooltipTrigger asChild>
-            <DropdownMenuTrigger asChild>
-              <Button variant="ghost" className="min-w-0 justify-start px-2">
-                <MessagesSquareIcon data-icon="inline-start" />
-                <span className="truncate">
-                  {chat && !empty ? chat.title : "New chat"}
-                </span>
-              </Button>
-            </DropdownMenuTrigger>
-          </TooltipTrigger>
+          <TooltipTrigger
+            render={
+              <DropdownMenuTrigger
+                render={
+                  <Button
+                    variant="ghost"
+                    className="min-w-0 justify-start px-2"
+                  >
+                    <IconMessages data-icon="inline-start" />
+                    <span className="truncate">
+                      {chat && !empty ? chat.title : "New chat"}
+                    </span>
+                  </Button>
+                }
+              />
+            }
+          />
           <TooltipContent>Your chats</TooltipContent>
         </Tooltip>
         <DropdownMenuContent align="start" className="max-h-72 w-80">
-          <DropdownMenuLabel>Your chats</DropdownMenuLabel>
           <DropdownMenuGroup>
+            <DropdownMenuLabel>Your chats</DropdownMenuLabel>
             {chats.filter((c) => c.messages.length).length === 0 && (
               <p className="px-2 py-1.5 text-sm text-muted-foreground">
                 No chats yet. Ask something to start one.
@@ -113,7 +120,7 @@ function ChatHeader() {
               .map((c) => (
                 <DropdownMenuItem
                   key={c.id}
-                  onSelect={() => selectChat(c.id)}
+                  onClick={() => selectChat(c.id)}
                   className={cn("group h-10", c.id === activeId && "bg-muted")}
                 >
                   <span className="min-w-0 flex-1 truncate">{c.title}</span>
@@ -133,7 +140,7 @@ function ChatHeader() {
                       deleteChat(c.id)
                     }}
                   >
-                    <Trash2Icon />
+                    <IconTrash />
                   </Button>
                 </DropdownMenuItem>
               ))}
@@ -142,18 +149,20 @@ function ChatHeader() {
       </DropdownMenu>
       <span className="flex-1" />
       <Tooltip>
-        <TooltipTrigger asChild>
-          <span>
-            <Button
-              variant="ghost"
-              disabled={!!answering || empty}
-              onClick={clearContext}
-            >
-              <EraserIcon data-icon="inline-start" />
-              Clear context
-            </Button>
-          </span>
-        </TooltipTrigger>
+        <TooltipTrigger
+          render={
+            <span>
+              <Button
+                variant="ghost"
+                disabled={!!answering || empty}
+                onClick={clearContext}
+              >
+                <IconEraser data-icon="inline-start" />
+                Clear context
+              </Button>
+            </span>
+          }
+        />
         <TooltipContent>
           {answering
             ? "Wait for the answer or press Stop"
@@ -161,12 +170,14 @@ function ChatHeader() {
         </TooltipContent>
       </Tooltip>
       <Tooltip>
-        <TooltipTrigger asChild>
-          <Button variant="ghost" onClick={newChat}>
-            <MessageSquarePlusIcon data-icon="inline-start" />
-            New chat
-          </Button>
-        </TooltipTrigger>
+        <TooltipTrigger
+          render={
+            <Button variant="ghost" onClick={newChat}>
+              <IconMessagePlus data-icon="inline-start" />
+              New chat
+            </Button>
+          }
+        />
         <TooltipContent>Start a new chat</TooltipContent>
       </Tooltip>
     </div>
@@ -307,7 +318,7 @@ function MessageView({
           <Bubble align="end" className="max-w-[85%]">
             <BubbleContent className="rounded-2xl rounded-br-md px-3.5 py-2">
               {m.via === "voice" && (
-                <MicIcon className="mr-1 inline size-3.5" />
+                <IconMicrophone className="mr-1 inline size-3.5" />
               )}
               {m.via === "button" ? `▶ ${t}` : t}
             </BubbleContent>
@@ -319,7 +330,7 @@ function MessageView({
   return (
     <Message align="start">
       <MessageAvatar className="size-6 min-w-6 self-start border bg-card">
-        <SparklesIcon className="size-3.5" />
+        <IconSparkles className="size-3.5" />
       </MessageAvatar>
       <MessageContent className="gap-2">
         {m.pending ? (
@@ -429,20 +440,22 @@ function Composer() {
       }}
     >
       <Tooltip>
-        <TooltipTrigger asChild>
-          <Button
-            type="button"
-            variant={listening ? "destructive" : "outline"}
-            size="icon-lg"
-            aria-label="Talk"
-            className={cn(listening && "animate-pulse")}
-            onPointerDown={() => setListening(true)}
-            onPointerUp={() => setListening(false)}
-            onPointerLeave={() => setListening(false)}
-          >
-            <MicIcon />
-          </Button>
-        </TooltipTrigger>
+        <TooltipTrigger
+          render={
+            <Button
+              type="button"
+              variant={listening ? "destructive" : "outline"}
+              size="icon-lg"
+              aria-label="Talk"
+              className={cn(listening && "animate-pulse")}
+              onPointerDown={() => setListening(true)}
+              onPointerUp={() => setListening(false)}
+              onPointerLeave={() => setListening(false)}
+            >
+              <IconMicrophone />
+            </Button>
+          }
+        />
         <TooltipContent>
           Hold to talk, or press Space to start and stop
         </TooltipContent>
@@ -457,33 +470,37 @@ function Composer() {
         aria-label="Message"
       />
       <Tooltip>
-        <TooltipTrigger asChild>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-lg"
-            aria-label="Read answers aloud"
-            aria-pressed={readAloud}
-            onClick={() => setReadAloud((v) => !v)}
-          >
-            {readAloud ? <Volume2Icon /> : <VolumeXIcon />}
-          </Button>
-        </TooltipTrigger>
+        <TooltipTrigger
+          render={
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-lg"
+              aria-label="Read answers aloud"
+              aria-pressed={readAloud}
+              onClick={() => setReadAloud((v) => !v)}
+            >
+              {readAloud ? <IconVolume /> : <IconVolumeOff />}
+            </Button>
+          }
+        />
         <TooltipContent>Read answers aloud</TooltipContent>
       </Tooltip>
       {answering === activeId && (
         <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              type="button"
-              variant="outline"
-              size="icon-lg"
-              aria-label="Stop"
-              onClick={stop}
-            >
-              <SquareIcon />
-            </Button>
-          </TooltipTrigger>
+          <TooltipTrigger
+            render={
+              <Button
+                type="button"
+                variant="outline"
+                size="icon-lg"
+                aria-label="Stop"
+                onClick={stop}
+              >
+                <IconPlayerStopFilled />
+              </Button>
+            }
+          />
           <TooltipContent>Stop the answer</TooltipContent>
         </Tooltip>
       )}
@@ -493,7 +510,7 @@ function Composer() {
         aria-label="Send"
         disabled={!draft.trim()}
       >
-        <SendIcon />
+        <IconSend />
       </Button>
     </form>
   )

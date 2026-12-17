@@ -1,11 +1,11 @@
 "use client"
 
 import {
-  PackageIcon,
-  PauseIcon,
-  ShuffleIcon,
-  TriangleAlertIcon,
-} from "lucide-react"
+  IconPackage,
+  IconPlayerPauseFilled,
+  IconArrowsShuffle,
+  IconAlertTriangle,
+} from "@tabler/icons-react"
 import { useState } from "react"
 
 import { Button } from "@/components/ui/button"
@@ -233,15 +233,18 @@ function GanttRowView({
         {/* Due line */}
         {row.due && !dueOut && (
           <Tooltip>
-            <TooltipTrigger asChild>
-              <div
-                className="absolute inset-y-0 z-10 w-0.5 bg-bad"
-                style={{
-                  left:
-                    (idx(row.due) + (days.includes(row.due) ? 1 : 0)) * col - 1,
-                }}
-              />
-            </TooltipTrigger>
+            <TooltipTrigger
+              render={
+                <div
+                  className="absolute inset-y-0 z-10 w-0.5 bg-bad"
+                  style={{
+                    left:
+                      (idx(row.due) + (days.includes(row.due) ? 1 : 0)) * col -
+                      1,
+                  }}
+                />
+              }
+            />
             <TooltipContent>Due {fmtDay(row.due)}</TooltipContent>
           </Tooltip>
         )}
@@ -354,44 +357,49 @@ function GanttRowView({
             const st = b.state
             return (
               <Tooltip key={b.op.id}>
-                <TooltipTrigger asChild>
-                  <button
-                    type="button"
-                    onClick={() => onAsk(`Tell me about job ${b.op.jobId}`)}
-                    aria-label={`${b.op.name}, Job ${b.op.jobId}, ${fmtDay(b.start)}${st.late ? ", past due date" : ""}`}
-                    className={cn(
-                      "absolute z-20 flex items-center gap-1 overflow-hidden rounded-[4px] px-1.5 text-left text-xs text-white",
-                      st.hold
-                        ? "bg-muted-foreground text-background"
-                        : st.late
-                          ? "bg-bad"
-                          : st.inProgress
-                            ? "bg-warning pattern-stripes text-foreground"
-                            : "bg-ok",
-                      st.hold && st.late && "ring-2 ring-bad",
-                      st.ooo && "shadow-[inset_4px_0_0_var(--bad)]",
-                      st.pushed && "outline-2 outline-bad outline-dashed"
-                    )}
-                    style={{ left: g.x, width: g.w, top: g.y, height: BAR }}
-                  >
-                    {st.late && (
-                      <TriangleAlertIcon
-                        className="size-3 shrink-0"
-                        aria-hidden
-                      />
-                    )}
-                    {st.ooo && (
-                      <ShuffleIcon
-                        className={cn("size-3 shrink-0", st.ooo && "ml-0.5")}
-                        aria-hidden
-                      />
-                    )}
-                    {st.hold && (
-                      <PauseIcon className="size-3 shrink-0" aria-hidden />
-                    )}
-                    {inside && <span className="truncate">{b.label}</span>}
-                  </button>
-                </TooltipTrigger>
+                <TooltipTrigger
+                  render={
+                    <button
+                      type="button"
+                      onClick={() => onAsk(`Tell me about job ${b.op.jobId}`)}
+                      aria-label={`${b.op.name}, Job ${b.op.jobId}, ${fmtDay(b.start)}${st.late ? ", past due date" : ""}`}
+                      className={cn(
+                        "absolute z-20 flex items-center gap-1 overflow-hidden rounded-[4px] px-1.5 text-left text-xs text-white",
+                        st.hold
+                          ? "bg-muted-foreground text-background"
+                          : st.late
+                            ? "bg-bad"
+                            : st.inProgress
+                              ? "bg-warning pattern-stripes text-foreground"
+                              : "bg-ok",
+                        st.hold && st.late && "ring-2 ring-bad",
+                        st.ooo && "shadow-[inset_4px_0_0_var(--bad)]",
+                        st.pushed && "outline-2 outline-bad outline-dashed"
+                      )}
+                      style={{ left: g.x, width: g.w, top: g.y, height: BAR }}
+                    >
+                      {st.late && (
+                        <IconAlertTriangle
+                          className="size-3 shrink-0"
+                          aria-hidden
+                        />
+                      )}
+                      {st.ooo && (
+                        <IconArrowsShuffle
+                          className={cn("size-3 shrink-0", st.ooo && "ml-0.5")}
+                          aria-hidden
+                        />
+                      )}
+                      {st.hold && (
+                        <IconPlayerPauseFilled
+                          className="size-3 shrink-0"
+                          aria-hidden
+                        />
+                      )}
+                      {inside && <span className="truncate">{b.label}</span>}
+                    </button>
+                  }
+                />
                 <TooltipContent className="flex-col items-start gap-0">
                   <span className="font-medium">
                     {b.op.name} · Job {b.op.jobId}
@@ -462,24 +470,26 @@ function GanttRowView({
                   className="absolute right-1 flex items-center gap-1 text-[10px] text-muted-foreground"
                   style={{ top: y + 4 }}
                 >
-                  <PackageIcon className="size-3" /> {m.name} {fmtDayNc(m.day)}{" "}
+                  <IconPackage className="size-3" /> {m.name} {fmtDayNc(m.day)}{" "}
                   →
                 </span>
               )
             }
             return (
               <Tooltip key={m.name}>
-                <TooltipTrigger asChild>
-                  <span
-                    className={cn(
-                      "absolute z-20 flex size-3 items-center justify-center rounded-full",
-                      m.late ? "bg-bad" : "bg-foreground",
-                      !m.ordered &&
-                        "border border-dashed border-foreground bg-transparent"
-                    )}
-                    style={{ left: i * col - 2, top: y - 6 }}
-                  />
-                </TooltipTrigger>
+                <TooltipTrigger
+                  render={
+                    <span
+                      className={cn(
+                        "absolute z-20 flex size-3 items-center justify-center rounded-full",
+                        m.late ? "bg-bad" : "bg-foreground",
+                        !m.ordered &&
+                          "border border-dashed border-foreground bg-transparent"
+                      )}
+                      style={{ left: i * col - 2, top: y - 6 }}
+                    />
+                  }
+                />
                 <TooltipContent>
                   {m.ordered
                     ? `${m.name}: ETA ${fmtDay(m.day)}, needed at ${data.ops[m.opId!]?.name}${m.late ? ", holds the job past its due date" : ""}`
@@ -528,7 +538,7 @@ function Legend({
       )}
       {item(
         <span className={cn(dot, "flex items-center justify-center bg-bad")}>
-          <TriangleAlertIcon className="size-2 text-white" />
+          <IconAlertTriangle className="size-2 text-white" />
         </span>,
         "past due date"
       )}
@@ -545,7 +555,7 @@ function Legend({
         item(<span className={cn(dot, "bg-foreground")} />, "material arrives")}
       {flags.ooo &&
         item(
-          <ShuffleIcon className="size-3 text-bad" />,
+          <IconArrowsShuffle className="size-3 text-bad" />,
           "out of order: starts before a step it waits for ends"
         )}
       {flags.tentative &&

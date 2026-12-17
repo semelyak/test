@@ -1,6 +1,11 @@
 "use client"
 
-import { Maximize2Icon, Minimize2Icon, PinIcon, Trash2Icon } from "lucide-react"
+import {
+  IconArrowsMaximize,
+  IconArrowsMinimize,
+  IconPin,
+  IconTrash,
+} from "@tabler/icons-react"
 import type * as React from "react"
 
 import {
@@ -133,15 +138,19 @@ export function Widget({
           <>
             {settings && <DropdownMenuSeparator />}
             <DropdownMenuGroup>
-              <DropdownMenuItem onSelect={() => toggleTileWidth(tile.id)}>
-                {tile.width === "full" ? <Minimize2Icon /> : <Maximize2Icon />}
+              <DropdownMenuItem onClick={() => toggleTileWidth(tile.id)}>
+                {tile.width === "full" ? (
+                  <IconArrowsMinimize />
+                ) : (
+                  <IconArrowsMaximize />
+                )}
                 {tile.width === "full" ? "Half width" : "Full width"}
               </DropdownMenuItem>
               <DropdownMenuItem
                 variant="destructive"
-                onSelect={() => removeTile(tile.id)}
+                onClick={() => removeTile(tile.id)}
               >
-                <Trash2Icon />
+                <IconTrash />
                 Remove from board
               </DropdownMenuItem>
             </DropdownMenuGroup>
@@ -151,7 +160,7 @@ export function Widget({
           <DropdownMenuGroup>
             <DropdownMenuItem
               disabled={!!overlayPlanId}
-              onSelect={() => {
+              onClick={() => {
                 // A pinned widget keeps its settings but not a one-off window or title.
                 const rest = { ...spec } as Record<string, unknown>
                 delete rest.window
@@ -160,7 +169,7 @@ export function Widget({
                 addTile(rest as WidgetSpec)
               }}
             >
-              <PinIcon />
+              <IconPin />
               Pin to board
             </DropdownMenuItem>
           </DropdownMenuGroup>
@@ -198,14 +207,10 @@ function Radio<T extends string>({
       <DropdownMenuLabel>{label}</DropdownMenuLabel>
       <DropdownMenuRadioGroup
         value={value}
-        onValueChange={(v) => onChange(v as T)}
+        onValueChange={(v: string) => onChange(v as T)}
       >
         {options.map(([v, l]) => (
-          <DropdownMenuRadioItem
-            key={v}
-            value={v}
-            onSelect={(e) => e.preventDefault()}
-          >
+          <DropdownMenuRadioItem key={v} value={v}>
             {l}
           </DropdownMenuRadioItem>
         ))}
@@ -283,8 +288,7 @@ function Settings({
           <DropdownMenuSeparator />
           <DropdownMenuCheckboxItem
             checked={spec.showIdle}
-            onCheckedChange={(showIdle) => set({ showIdle })}
-            onSelect={(e) => e.preventDefault()}
+            onCheckedChange={(showIdle: boolean) => set({ showIdle })}
           >
             Show {idle} idle
           </DropdownMenuCheckboxItem>

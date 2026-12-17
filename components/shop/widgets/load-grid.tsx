@@ -1,6 +1,6 @@
 "use client"
 
-import { TriangleAlertIcon } from "lucide-react"
+import { IconAlertTriangle } from "@tabler/icons-react"
 
 import {
   Tooltip,
@@ -85,7 +85,7 @@ export function LoadGrid({
               else if (over)
                 label = (
                   <span className="flex items-center gap-1 font-semibold text-bad">
-                    <TriangleAlertIcon className="size-3" aria-hidden />
+                    <IconAlertTriangle className="size-3" aria-hidden />
                     {fmtH(c.booked - cap)} over
                   </span>
                 )
@@ -106,40 +106,42 @@ export function LoadGrid({
               const tip = `${row.label} · ${fmtCol(c.day)}: ${c.booked} h booked${cap !== null ? ` of ${cap} h` : ""}${isWeekend(c.day) ? " (weekend)" : ""}${c.day > FIRM_UNTIL ? " (tentative)" : ""}`
               return (
                 <Tooltip key={`${row.id}-${c.day}`}>
-                  <TooltipTrigger asChild>
-                    <button
-                      type="button"
-                      aria-label={name}
-                      onClick={() =>
-                        send(`What's on ${row.label} on ${fmtDay(c.day)}?`)
-                      }
-                      className={cn(
-                        "relative flex h-8 items-center justify-center overflow-hidden rounded-[4px] bg-muted text-xs tabular",
-                        cap !== null && !over
-                          ? "text-muted-foreground"
-                          : "text-foreground",
-                        over && "bg-bad/15",
-                        isWeekend(c.day) && "bg-muted/40",
-                        c.day > FIRM_UNTIL && "pattern-hatch"
-                      )}
-                    >
-                      {fill > 0 && (
-                        <span
-                          aria-hidden
-                          className={cn(
-                            "absolute inset-y-0 left-0",
-                            cap === null
-                              ? "bg-primary/35"
-                              : pct > 85
-                                ? "bg-warning/30"
-                                : "bg-ok/30"
-                          )}
-                          style={{ width: `${fill * 100}%` }}
-                        />
-                      )}
-                      <span className="relative">{label}</span>
-                    </button>
-                  </TooltipTrigger>
+                  <TooltipTrigger
+                    render={
+                      <button
+                        type="button"
+                        aria-label={name}
+                        onClick={() =>
+                          send(`What's on ${row.label} on ${fmtDay(c.day)}?`)
+                        }
+                        className={cn(
+                          "relative flex h-8 items-center justify-center overflow-hidden rounded-[4px] bg-muted text-xs tabular",
+                          cap !== null && !over
+                            ? "text-muted-foreground"
+                            : "text-foreground",
+                          over && "bg-bad/15",
+                          isWeekend(c.day) && "bg-muted/40",
+                          c.day > FIRM_UNTIL && "pattern-hatch"
+                        )}
+                      >
+                        {fill > 0 && (
+                          <span
+                            aria-hidden
+                            className={cn(
+                              "absolute inset-y-0 left-0",
+                              cap === null
+                                ? "bg-primary/35"
+                                : pct > 85
+                                  ? "bg-warning/30"
+                                  : "bg-ok/30"
+                            )}
+                            style={{ width: `${fill * 100}%` }}
+                          />
+                        )}
+                        <span className="relative">{label}</span>
+                      </button>
+                    }
+                  />
                   <TooltipContent>{tip}</TooltipContent>
                 </Tooltip>
               )

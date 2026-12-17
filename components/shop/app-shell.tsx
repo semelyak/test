@@ -1,6 +1,6 @@
 "use client"
 
-import { CommandIcon, RefreshCwIcon, SparklesIcon } from "lucide-react"
+import { IconCommand, IconRefresh, IconSparkles } from "@tabler/icons-react"
 
 import { Button } from "@/components/ui/button"
 import { Toaster } from "@/components/ui/sonner"
@@ -19,7 +19,7 @@ import { WorkPane } from "./work-pane"
 
 export function AppShell() {
   return (
-    <TooltipProvider delayDuration={200}>
+    <TooltipProvider delay={200}>
       <div className="flex h-dvh flex-col overflow-hidden">
         <Header />
         <main className="grid min-h-0 flex-1 grid-rows-2 lg:grid-cols-[53fr_47fr] lg:grid-rows-1">
@@ -45,10 +45,10 @@ function Header() {
   return (
     <header className="flex items-center gap-3 border-b bg-card px-4 py-2">
       <div className="flex size-8 items-center justify-center rounded-[10px] bg-primary text-primary-foreground">
-        <SparklesIcon className="size-4" />
+        <IconSparkles className="size-4" />
       </div>
       <div className="min-w-0 flex-1">
-        <h1 className="text-base leading-5 font-semibold">Shop Assistant</h1>
+        <h1 className="font-heading text-base leading-5 font-semibold">Shop Assistant</h1>
         <p className="truncate text-xs text-muted-foreground">
           Prototype · live on {ERP_NAME} · {TODAY}
         </p>
@@ -58,19 +58,21 @@ function Header() {
         aria-label="⌘K command menu"
         onClick={() => setPaletteOpen(true)}
       >
-        <CommandIcon data-icon="inline-start" />K
+        <IconCommand data-icon="inline-start" />K
       </Button>
       <Tooltip>
-        <TooltipTrigger asChild>
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label="Re-check ERP"
-            onClick={recheckErp}
-          >
-            <RefreshCwIcon />
-          </Button>
-        </TooltipTrigger>
+        <TooltipTrigger
+          render={
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Re-check ERP"
+              onClick={recheckErp}
+            >
+              <IconRefresh />
+            </Button>
+          }
+        />
         <TooltipContent>Re-check ERP</TooltipContent>
       </Tooltip>
     </header>

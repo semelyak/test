@@ -1,14 +1,14 @@
 "use client"
 
 import {
-  ArrowDownIcon,
-  ArrowUpIcon,
-  BookmarkIcon,
-  CalendarCheckIcon,
-  CheckIcon,
-  PlusIcon,
-  XIcon,
-} from "lucide-react"
+  IconArrowDown,
+  IconArrowUp,
+  IconBookmarkPlus,
+  IconCalendarCheck,
+  IconCheck,
+  IconPlus,
+  IconX,
+} from "@tabler/icons-react"
 import { useMemo } from "react"
 import { toast } from "sonner"
 
@@ -62,7 +62,7 @@ function FieldBox({
         {label}
         {required && <span className="text-destructive">*</span>}
         {filled && (
-          <CheckIcon className="size-3.5 text-ok" aria-label="filled" />
+          <IconCheck className="size-3.5 text-ok" aria-label="filled" />
         )}
       </span>
       {children}
@@ -251,16 +251,17 @@ export function JobForm({ formId, live }: { formId: string; live: boolean }) {
 
       <FieldBox label="Priority" filled>
         <ToggleGroup
-          type="single"
-          value={form.priority}
-          onValueChange={(v) => v && set({ priority: v as Priority })}
+          value={[form.priority]}
+          onValueChange={(v: string[]) =>
+            v[0] && set({ priority: v[0] as Priority })
+          }
           className="gap-1.5"
         >
           {(["low", "medium", "high", "urgent"] as Priority[]).map((p) => (
             <ToggleGroupItem
               key={p}
               value={p}
-              className="h-7 rounded-full! border px-2.5 text-xs capitalize data-[state=on]:bg-primary data-[state=on]:text-primary-foreground"
+              className="h-7 rounded-full! border px-2.5 text-xs capitalize data-pressed:bg-primary data-pressed:text-primary-foreground"
             >
               {p}
             </ToggleGroupItem>
@@ -306,7 +307,7 @@ export function JobForm({ formId, live }: { formId: string; live: boolean }) {
             className={chip}
             onClick={() => toast("Templates come in Phase 2.")}
           >
-            <BookmarkIcon className="size-3" /> Save as template
+            <IconBookmarkPlus className="size-3" /> Save as template
           </button>
         </div>
         <div className="flex items-center gap-1 text-xs">
@@ -335,8 +336,14 @@ export function JobForm({ formId, live }: { formId: string; live: boolean }) {
                   {i + 1}.
                 </span>
                 <Select
+                  items={data.workCentres.map((w) => ({
+                    value: w.id,
+                    label: w.name,
+                  }))}
                   value={s.station}
-                  onValueChange={(station) => setStep(s.id, { station })}
+                  onValueChange={(station) =>
+                    station && setStep(s.id, { station })
+                  }
                 >
                   <SelectTrigger
                     size="sm"
@@ -366,9 +373,22 @@ export function JobForm({ formId, live }: { formId: string; live: boolean }) {
                 />
                 <span className="text-xs text-muted-foreground">h</span>
                 <Select
+                  items={[
+                    {
+                      value: "auto",
+                      label: placed?.personId
+                        ? `Auto: ${personName(data, placed.personId)}`
+                        : "Auto (planner picks)",
+                    },
+                    ...data.people
+                      .filter((p) => p.stations.includes(s.station))
+                      .map((p) => ({ value: p.id, label: p.name })),
+                  ]}
                   value={s.personId ?? "auto"}
                   onValueChange={(v) =>
-                    setStep(s.id, { personId: v === "auto" ? undefined : v })
+                    setStep(s.id, {
+                      personId: !v || v === "auto" ? undefined : v,
+                    })
                   }
                 >
                   <SelectTrigger
@@ -410,7 +430,7 @@ export function JobForm({ formId, live }: { formId: string; live: boolean }) {
                   disabled={i === 0}
                   onClick={() => move(i, -1)}
                 >
-                  <ArrowUpIcon />
+                  <IconArrowUp />
                 </Button>
                 <Button
                   variant="ghost"
@@ -419,7 +439,7 @@ export function JobForm({ formId, live }: { formId: string; live: boolean }) {
                   disabled={i === form.steps.length - 1}
                   onClick={() => move(i, 1)}
                 >
-                  <ArrowDownIcon />
+                  <IconArrowDown />
                 </Button>
                 <Button
                   variant="ghost"
@@ -427,7 +447,7 @@ export function JobForm({ formId, live }: { formId: string; live: boolean }) {
                   aria-label={`Remove step ${i + 1}`}
                   onClick={() => remove(s.id)}
                 >
-                  <XIcon />
+                  <IconX />
                 </Button>
               </div>
               {i > 0 && (
@@ -488,7 +508,7 @@ export function JobForm({ formId, live }: { formId: string; live: boolean }) {
             })
           }}
         >
-          <PlusIcon className="size-3" /> Add step
+          <IconPlus className="size-3" /> Add step
         </button>
       </div>
 
@@ -498,7 +518,7 @@ export function JobForm({ formId, live }: { formId: string; live: boolean }) {
           disabled={!!miss.length || closed}
           onClick={() => checkCapacity(formId)}
         >
-          <CalendarCheckIcon data-icon="inline-start" />
+          <IconCalendarCheck data-icon="inline-start" />
           Check capacity &amp; create
         </Button>
         <Button size="sm" variant="ghost" onClick={() => discardForm(formId)}>

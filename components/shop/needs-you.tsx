@@ -1,12 +1,12 @@
 "use client"
 
 import {
-  CheckCircle2Icon,
-  ChevronDownIcon,
-  ClockIcon,
-  InfoIcon,
-  TriangleAlertIcon,
-} from "lucide-react"
+  IconCircleCheck,
+  IconChevronDown,
+  IconClock,
+  IconInfoCircle,
+  IconAlertTriangle,
+} from "@tabler/icons-react"
 import { useEffect, useRef } from "react"
 
 import { Button } from "@/components/ui/button"
@@ -18,16 +18,16 @@ import { Widget } from "./widget"
 
 const SEV_ICON = {
   critical: (
-    <TriangleAlertIcon
+    <IconAlertTriangle
       className="size-4 shrink-0 text-bad"
       aria-label="Critical"
     />
   ),
   warning: (
-    <ClockIcon className="size-4 shrink-0 text-warning" aria-label="Warning" />
+    <IconClock className="size-4 shrink-0 text-warning" aria-label="Warning" />
   ),
   info: (
-    <InfoIcon
+    <IconInfoCircle
       className="size-4 shrink-0 text-muted-foreground"
       aria-label="For information"
     />
@@ -71,7 +71,7 @@ export function CardRow({
     >
       <div className="flex min-h-8 items-center gap-2 py-1.5 pr-1.5 pl-3">
         {handled ? (
-          <CheckCircle2Icon
+          <IconCircleCheck
             className="size-4 shrink-0 text-ok"
             aria-label="Resolved"
           />
@@ -102,7 +102,7 @@ export function CardRow({
             aria-expanded={open}
             onClick={() => toggleExpanded(card.id)}
           >
-            <ChevronDownIcon
+            <IconChevronDown
               className={cn("transition-transform", open && "rotate-180")}
             />
           </Button>

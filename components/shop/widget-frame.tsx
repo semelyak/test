@@ -1,6 +1,6 @@
 "use client"
 
-import { MoreHorizontalIcon } from "lucide-react"
+import { IconDots } from "@tabler/icons-react"
 import type * as React from "react"
 
 import { Button } from "@/components/ui/button"
@@ -34,7 +34,7 @@ export function WidgetFrame({
       <section className="@container min-w-0 rounded-[14px] border bg-card p-3 shadow-xs">
         <header className="mb-2 flex items-start gap-2">
           <div className="min-w-0 flex-1">
-            <h3 className="truncate text-sm leading-5 font-semibold">
+            <h3 className="truncate font-heading text-sm leading-5 font-semibold">
               {title}
             </h3>
             {subtitle && (
@@ -45,16 +45,18 @@ export function WidgetFrame({
           </div>
           {menu && (
             <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="-mt-1 -mr-1"
-                  aria-label="Widget menu"
-                >
-                  <MoreHorizontalIcon />
-                </Button>
-              </DropdownMenuTrigger>
+              <DropdownMenuTrigger
+                render={
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="-mt-1 -mr-1"
+                    aria-label="Widget menu"
+                  >
+                    <IconDots />
+                  </Button>
+                }
+              />
               <DropdownMenuContent align="end" className="w-52">
                 {menu}
               </DropdownMenuContent>

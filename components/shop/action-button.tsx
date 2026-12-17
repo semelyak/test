@@ -1,6 +1,6 @@
 "use client"
 
-import { CheckIcon, ZapIcon } from "lucide-react"
+import { IconCheck, IconBolt } from "@tabler/icons-react"
 
 import { Button } from "@/components/ui/button"
 import {
@@ -57,9 +57,9 @@ export function ActionButton({
     >
       <span className="flex items-center gap-1.5">
         {used ? (
-          <CheckIcon data-icon="inline-start" />
+          <IconCheck data-icon="inline-start" />
         ) : primary ? (
-          <ZapIcon data-icon="inline-start" />
+          <IconBolt data-icon="inline-start" />
         ) : null}
         <span className="truncate">{used ? "Done" : label}</span>
       </span>
@@ -74,9 +74,9 @@ export function ActionButton({
   if (!tip) return btn
   return (
     <Tooltip>
-      <TooltipTrigger asChild>
-        <span className="inline-flex max-w-full">{btn}</span>
-      </TooltipTrigger>
+      <TooltipTrigger
+        render={<span className="inline-flex max-w-full">{btn}</span>}
+      />
       <TooltipContent>{tip}</TooltipContent>
     </Tooltip>
   )
