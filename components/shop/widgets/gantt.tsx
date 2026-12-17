@@ -13,7 +13,7 @@ import {
   IconZoomIn,
   IconZoomOut,
 } from "@tabler/icons-react"
-import { useEffect, useId, useRef, useState } from "react"
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react"
 import type * as React from "react"
 import { toast } from "sonner"
 
@@ -113,6 +113,8 @@ type Dnd = {
   gripDown: (e: React.PointerEvent, jobId: string) => void
   gripKey: (e: React.KeyboardEvent, jobId: string) => void
   consumeClick: () => boolean
+  /** Steps a pending confirmation would move: op id → new day. */
+  proposed: Record<string, ISODate>
 }
 
 /** Signed number of working days from a to b. */
@@ -304,6 +306,49 @@ export function Gantt({
   const undo = useShop((s) => s.undo)
   const [drag, setDrag] = useState<DragState | null>(null)
   const [preview, setPreview] = useState<PreviewState | null>(null)
+  // Where the floating confirmation sits, relative to the Gantt (next to the drop).
+  const [anchor, setAnchor] = useState<{
+    left: number
+    top: number
+    above: boolean
+  } | null>(null)
+  const rootRef = useRef<HTMLDivElement>(null)
+  // The drag label floats above the dashed ghost like a tooltip; it is placed straight
+  // from the ghost's rectangle after every render, so it tracks the pointer and auto-scroll.
+  const tipRef = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const tip = tipRef.current
+    if (!tip) return
+    const root = rootRef.current?.getBoundingClientRect()
+    const ghost = rootRef.current
+      ?.querySelector("[data-drag-ghost]")
+      ?.getBoundingClientRect()
+    if (!root || !ghost) {
+      tip.style.visibility = "hidden"
+      return
+    }
+    tip.style.visibility = "visible"
+    tip.style.left = `${ghost.left - root.left + ghost.width / 2}px`
+    tip.style.top = `${ghost.top - root.top - 8}px`
+  })
+  /** Anchor the confirmation to the dashed ghost (the exact drop target). */
+  const anchorToGhost = () => {
+    const root = rootRef.current?.getBoundingClientRect()
+    const ghost = rootRef.current
+      ?.querySelector("[data-drag-ghost]")
+      ?.getBoundingClientRect()
+    if (!root || !ghost) return setAnchor(null)
+    const cardW = Math.min(360, root.width)
+    const above = ghost.bottom + 250 > window.innerHeight && ghost.top - 250 > 0
+    setAnchor({
+      left: Math.min(
+        Math.max(0, ghost.left - root.left - 8),
+        root.width - cardW
+      ),
+      top: above ? ghost.top - root.top - 10 : ghost.bottom - root.top + 10,
+      above,
+    })
+  }
   const [announce, setAnnounce] = useState("")
   const justDragged = useRef(false)
   const dragRef = useRef<DragState | null>(null)
@@ -378,6 +423,7 @@ export function Gantt({
   }
 
   const drop = (d: DragState) => {
+    anchorToGhost()
     setDrag(null)
     if (d.kind === "job") {
       const p = previewJobShift(data, d.jobId, d.delta)
@@ -631,6 +677,15 @@ export function Gantt({
       startPointerDrag(e, { kind: "job", jobId, delta: 0 }),
     gripKey: (e, jobId) => keyDrag(e, { kind: "job", jobId, delta: 0 }),
     consumeClick: () => justDragged.current,
+    // While a confirmation is open, show where each moved step would land.
+    proposed:
+      preview?.status === "open"
+        ? Object.fromEntries(
+            preview.changes.flatMap((c) =>
+              c.kind === "move" ? [[c.opId, c.to]] : []
+            )
+          )
+        : {},
   }
 
   const onKeyDown = (e: React.KeyboardEvent) => {
@@ -658,7 +713,8 @@ export function Gantt({
 
   return (
     <div
-      className="flex flex-col gap-3"
+      ref={rootRef}
+      className="relative flex flex-col gap-3"
       style={
         {
           "--gantt-surface": surface,
@@ -740,27 +796,63 @@ export function Gantt({
       )}
 
       {preview && (
-        <GanttPreview
-          preview={preview}
-          onApply={() => {
-            const logId = applyMove(
-              preview.title,
-              preview.changes,
-              preview.action
-            )
-            setPreview({ ...preview, status: "done", logId })
-            setAnnounce(`Done: ${preview.title}.`)
-          }}
-          onCancel={() => {
-            setPreview(null)
-            timeline?.focus()
-          }}
-          onUndo={() => {
-            if (preview.logId) undo(preview.logId)
-            setPreview({ ...preview, status: "undone" })
-            setAnnounce("Undone.")
-          }}
-        />
+        <div
+          className={cn(
+            anchor ? "absolute z-50 w-[min(360px,100%)]" : "contents"
+          )}
+          style={
+            anchor
+              ? {
+                  left: anchor.left,
+                  top: anchor.top,
+                  transform: anchor.above ? "translateY(-100%)" : undefined,
+                }
+              : undefined
+          }
+        >
+          <GanttPreview
+            floating={!!anchor}
+            origin={anchor?.above ? "bottom" : "top"}
+            preview={preview}
+            onApply={() => {
+              const logId = applyMove(
+                preview.title,
+                preview.changes,
+                preview.action
+              )
+              setPreview({ ...preview, status: "done", logId })
+              setAnnounce(`Done: ${preview.title}.`)
+            }}
+            onCancel={() => {
+              setPreview(null)
+              timeline?.focus()
+            }}
+            onUndo={() => {
+              if (preview.logId) undo(preview.logId)
+              setPreview({ ...preview, status: "undone" })
+              setAnnounce("Undone.")
+            }}
+          />
+        </div>
+      )}
+
+      {drag && (
+        <div
+          ref={tipRef}
+          aria-hidden
+          className={cn(
+            "pointer-events-none invisible absolute z-50 -translate-x-1/2 -translate-y-full rounded-lg px-2.5 py-1 text-xs font-medium whitespace-nowrap shadow-[0_4px_12px_-2px_rgb(0_0_0/0.18)]",
+            drag.refused ? "bg-bad text-white" : "bg-foreground text-background"
+          )}
+        >
+          {drag.note}
+          <span
+            className={cn(
+              "absolute top-full left-1/2 size-2 -translate-x-1/2 -translate-y-1 rotate-45 rounded-[1px]",
+              drag.refused ? "bg-bad" : "bg-foreground"
+            )}
+          />
+        </div>
       )}
 
       <span className="sr-only" aria-live="assertive">
@@ -1436,7 +1528,8 @@ function GanttRowView({
                         dnd.enabled &&
                           "cursor-grab touch-pan-y active:cursor-grabbing",
                         ((barDrag && barDrag.opId === b.op.id) || jobDrag) &&
-                          "opacity-25"
+                          "opacity-25",
+                        dnd.proposed[b.op.id] && "opacity-45"
                       )}
                       style={{ left: g.x, width: g.w, top: g.y, height: BAR }}
                     >
@@ -1516,20 +1609,9 @@ function GanttRowView({
                         ? "border-bad bg-bad/10"
                         : "border-foreground/60 bg-foreground/[0.06]"
                     )}
+                    data-drag-ghost=""
                     style={{ left: x, width: w, top: y, height: BAR }}
                   />
-                  <span
-                    aria-hidden
-                    className={cn(
-                      "pointer-events-none absolute z-50 rounded-full px-2 text-[11px] leading-5 font-medium whitespace-nowrap shadow-sm",
-                      barDrag.refused
-                        ? "bg-bad text-white"
-                        : "bg-foreground text-background"
-                    )}
-                    style={{ left: x + w + 6, top: y }}
-                  >
-                    {barDrag.note}
-                  </span>
                 </>
               )
             })()}
@@ -1551,25 +1633,29 @@ function GanttRowView({
                         ? "border-bad bg-bad/10"
                         : "border-foreground/60 bg-foreground/[0.06]"
                     )}
+                    data-drag-ghost={k === 0 ? "" : undefined}
                     style={{ left: x, width: g.w, top: g.y, height: BAR }}
                   />
-                  {k === 0 && (
-                    <span
-                      aria-hidden
-                      className={cn(
-                        "pointer-events-none absolute z-50 rounded-full px-2 text-[11px] leading-5 font-medium whitespace-nowrap shadow-sm",
-                        jobDrag.refused
-                          ? "bg-bad text-white"
-                          : "bg-foreground text-background"
-                      )}
-                      style={{ left: x + g.w + 6, top: g.y }}
-                    >
-                      {jobDrag.note}
-                    </span>
-                  )}
                 </span>
               )
             })}
+
+          {/* Proposed: where a pending confirmation would put each step */}
+          {row.bars.map((b) => {
+            const to = dnd.proposed[b.op.id]
+            if (!to) return null
+            const i = idx(to)
+            if (i >= n || to < days[0]) return null
+            const g = geo(b)
+            return (
+              <span
+                key={`proposed-${b.op.id}`}
+                aria-hidden
+                className="pointer-events-none absolute z-40 rounded-md border-2 border-dashed border-foreground/70 bg-foreground/[0.07]"
+                style={{ left: i * col + 2, width: g.w, top: g.y, height: BAR }}
+              />
+            )
+          })}
 
           {/* Outside labels: on the side with room, on a halo so lines pass behind them */}
           {row.bars.map((b) => {
