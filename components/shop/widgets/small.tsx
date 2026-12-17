@@ -27,7 +27,7 @@ export function Attention({
       </p>
     )
   return (
-    <div className="flex flex-col gap-1.5">
+    <div className="-mx-1 divide-y divide-foreground/[0.06] overflow-hidden rounded-xl bg-background dark:bg-background/40">
       {cards.map((c) => (
         <CardRow key={c.id} card={c} compact />
       ))}

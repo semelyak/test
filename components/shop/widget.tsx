@@ -182,7 +182,8 @@ export function Widget({
       title={title}
       subtitle={subtitle}
       menu={menu}
-      footer={
+      place={place}
+      meta={
         tile ? `Updated ${timeAgo((now - tile.updatedAt) / 60_000)}` : undefined
       }
     >

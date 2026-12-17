@@ -29,8 +29,8 @@ export function WorkPane() {
       onValueChange={(v) => setTab(v as Tab)}
       className="flex min-h-0 flex-1 flex-col gap-0"
     >
-      <div className="@container/tabbar flex items-center gap-2 border-b bg-card px-3 py-2">
-        <TabsList className="h-10 min-w-0 rounded-[10px]">
+      <div className="@container/tabbar flex items-center gap-2 px-4 pt-1 pb-2">
+        <TabsList className="h-9 min-w-0 bg-foreground/[0.04] dark:bg-muted/60">
           <TabsTrigger value="board" className="px-2.5">
             <IconLayoutGrid className="size-3.5" />
             <span className="@max-[470px]/tabbar:sr-only @max-[470px]/tabbar:in-data-active:not-sr-only">
@@ -107,7 +107,7 @@ function Board() {
   }
   return (
     <div className="@container/board">
-      <div className="grid grid-cols-1 gap-3 p-3 @[900px]/board:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 px-4 pt-1 pb-6 @[900px]/board:grid-cols-2">
         {tiles.map((t) => (
           <div
             key={t.id}

@@ -1,7 +1,5 @@
 "use client"
 
-import { IconClock, IconAlertTriangle } from "@tabler/icons-react"
-
 import { kpis } from "@/lib/shop"
 import { useShop } from "@/lib/store"
 import type { ShopData, WidgetSpec } from "@/lib/types"
@@ -55,10 +53,9 @@ export function KpiTiles({
     },
   ]
   return (
-    <div className="grid grid-cols-2 gap-2 @[640px]:grid-cols-4">
+    <div className="grid grid-cols-2 gap-x-6 gap-y-5 @[640px]:grid-cols-4">
       {tiles.map((t) => {
         const on = t.value > 0
-        const Icon = t.tone === "bad" ? IconAlertTriangle : IconClock
         const clickable = on && place !== "card"
         return (
           <button
@@ -67,26 +64,39 @@ export function KpiTiles({
             disabled={!clickable}
             onClick={() => send(t.ask)}
             className={cn(
-              "flex min-h-20 flex-col items-start justify-center rounded-[10px] border bg-background px-2.5 py-2 text-left transition-colors",
-              clickable && "hover:bg-secondary"
+              "-m-2 flex flex-col items-start rounded-xl p-2 text-left transition-colors duration-150",
+              clickable && "hover:bg-muted/70 active:scale-[0.98]"
             )}
           >
+            <span className="flex items-center gap-1.5 text-[13px] text-muted-foreground">
+              <span
+                aria-hidden
+                className={cn(
+                  "size-1.5 rounded-full",
+                  !on && "bg-muted-foreground/30",
+                  on && t.tone === "bad" && "bg-bad",
+                  on && t.tone === "warning" && "bg-warning"
+                )}
+              />
+              {t.label}
+            </span>
             <span
               className={cn(
-                "flex items-center gap-1.5 text-xl leading-7 font-semibold tabular",
-                on && t.tone === "bad" && "text-bad",
-                on && t.tone === "warning" && "text-warning"
+                "mt-1 font-heading text-[32px] leading-9 font-medium tracking-tight tabular",
+                on && t.tone === "bad" ? "text-bad" : "text-foreground",
+                !on && "text-muted-foreground/60"
               )}
             >
-              {on && <Icon className="size-4" aria-hidden />}
               {t.value}
             </span>
-            <span className="text-sm leading-5">{t.label}</span>
-            {t.hint && (
-              <span className="text-xs leading-4 text-muted-foreground">
-                {t.hint}
-              </span>
-            )}
+            <span className="text-xs text-muted-foreground">
+              {t.hint ??
+                (on
+                  ? t.tone === "bad"
+                    ? "Needs action"
+                    : "Worth a look"
+                  : "All clear")}
+            </span>
           </button>
         )
       })}

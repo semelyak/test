@@ -4,8 +4,11 @@ import {
   IconEraser,
   IconMessagePlus,
   IconMessages,
+  IconClick,
   IconMicrophone,
-  IconSend,
+  IconArrowUp,
+  IconAlertTriangle,
+  IconInfoCircle,
   IconSparkles,
   IconPlayerStopFilled,
   IconTrash,
@@ -14,7 +17,6 @@ import {
 } from "@tabler/icons-react"
 import { useState } from "react"
 
-import { Badge } from "@/components/ui/badge"
 import { Bubble, BubbleContent } from "@/components/ui/bubble"
 import { Button } from "@/components/ui/button"
 import {
@@ -85,7 +87,7 @@ function ChatHeader() {
   const chat = chats.find((c) => c.id === activeId)
   const empty = !chat?.messages.length
   return (
-    <div className="@container/chat-head flex items-center gap-1 border-b bg-card px-3 py-2">
+    <div className="@container/chat-head flex items-center gap-1 px-3 pt-2.5 pb-2">
       <DropdownMenu>
         <Tooltip>
           <TooltipTrigger
@@ -94,7 +96,7 @@ function ChatHeader() {
                 render={
                   <Button
                     variant="ghost"
-                    className="min-w-0 justify-start px-2"
+                    className="min-w-0 justify-start px-2 font-medium"
                   >
                     <IconMessages data-icon="inline-start" />
                     <span className="truncate">
@@ -196,37 +198,42 @@ function ChatHeader() {
 function CatchUp() {
   const catchUp = useShop((s) => s.catchUp)
   const { dismissCatchUp, openCatchUpItem } = useShop.getState()
+  const [all, setAll] = useState(false)
   if (catchUp.dismissed || !catchUp.items.length) return null
+  const shown = all ? catchUp.items : catchUp.items.slice(0, 3)
   return (
-    <div className="border-b bg-card px-3 py-2">
-      <div className="mb-1 flex items-center gap-2">
-        <p className="flex-1 text-sm font-semibold">
-          While you were away · last here {catchUp.lastHere}
+    <div className="mx-3 mb-1 rounded-xl bg-background p-3 dark:bg-background/50">
+      <div className="flex items-baseline gap-2">
+        <p className="text-sm font-medium">While you were away</p>
+        <p className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
+          last here {catchUp.lastHere}
         </p>
-        <Button variant="ghost" size="sm" onClick={dismissCatchUp}>
+        <Button
+          variant="ghost"
+          size="xs"
+          className="-my-1 text-muted-foreground"
+          onClick={dismissCatchUp}
+        >
           Dismiss
         </Button>
       </div>
       {catchUp.items.length >= 3 && (
-        <p className="mb-1 text-xs text-muted-foreground">
+        <p className="mt-1 max-w-[65ch] text-[13px] leading-5 text-muted-foreground">
           Two late materials have no floor fix, Powder Coating is overloaded
           tomorrow and the purchasing bot is waiting on you.
         </p>
       )}
-      <ul className="flex max-h-40 flex-col overflow-y-auto">
-        {catchUp.items.map((it) => (
+      <ul className="mt-2 flex max-h-40 flex-col overflow-y-auto">
+        {shown.map((it) => (
           <li key={it.id}>
             <button
               type="button"
               onClick={() => openCatchUpItem(it)}
-              className="flex w-full items-center gap-2 rounded-[4px] px-1 py-1 text-left text-sm hover:bg-secondary"
+              className="-mx-1.5 flex w-[calc(100%+0.75rem)] items-center gap-2 rounded-lg px-1.5 py-1 text-left text-[13px] transition-colors hover:bg-foreground/[0.04]"
             >
-              <Badge
-                variant="outline"
-                className="h-4 shrink-0 px-1.5 text-[10px]"
-              >
+              <span className="w-24 shrink-0 truncate text-xs text-muted-foreground">
                 {it.label}
-              </Badge>
+              </span>
               <span className="min-w-0 flex-1 truncate">{it.text}</span>
               <span className="shrink-0 text-xs text-muted-foreground tabular">
                 {it.time}
@@ -235,6 +242,16 @@ function CatchUp() {
           </li>
         ))}
       </ul>
+      {catchUp.items.length > 3 && (
+        <Button
+          variant="link"
+          size="xs"
+          className="mt-1 h-auto px-0 text-muted-foreground"
+          onClick={() => setAll((v) => !v)}
+        >
+          {all ? "Show fewer" : `Show ${catchUp.items.length - 3} more`}
+        </Button>
+      )}
     </div>
   )
 }
@@ -253,23 +270,32 @@ function Thread() {
 
   return (
     <MessageScrollerProvider autoScroll key={chat?.id}>
-      <MessageScroller className="min-h-0 flex-1 bg-background">
+      <MessageScroller className="min-h-0 flex-1">
         <MessageScrollerViewport>
-          <MessageScrollerContent className="gap-4 p-4">
+          <MessageScrollerContent className="gap-6 px-5 py-4">
             {!messages.length && (
               <MessageScrollerItem messageId="empty">
-                <div className="flex flex-col gap-3 rounded-[14px] border border-dashed p-4 text-sm text-muted-foreground">
-                  <p>
-                    Ask by typing, or hold the mic and speak. ⌘K for everything
-                    else.
-                  </p>
+                <div className="flex flex-col gap-5 pt-8 pb-2">
+                  <div>
+                    <h2 className="font-heading text-2xl leading-8 tracking-tight text-balance">
+                      <span className="text-muted-foreground">
+                        Good morning.
+                      </span>{" "}
+                      <span className="font-medium">
+                        What should we look at?
+                      </span>
+                    </h2>
+                    <p className="mt-2 text-sm text-muted-foreground">
+                      Ask by typing, or hold the mic and speak. ⌘K for
+                      everything else.
+                    </p>
+                  </div>
                   <div className="flex flex-wrap gap-2">
                     {EXAMPLES.map((e) => (
                       <Button
                         key={e}
-                        variant="outline"
+                        variant="secondary"
                         size="sm"
-                        className="rounded-full"
                         onClick={() => send(e)}
                       >
                         {e}
@@ -323,11 +349,20 @@ function MessageView({
       <Message align="end">
         <MessageContent>
           <Bubble align="end" className="max-w-[85%]">
-            <BubbleContent className="rounded-2xl rounded-br-md px-3.5 py-2">
+            <BubbleContent className="rounded-2xl rounded-br-md bg-muted! px-3.5 py-2 text-foreground!">
               {m.via === "voice" && (
-                <IconMicrophone className="mr-1 inline size-3.5" />
+                <IconMicrophone
+                  className="mr-1.5 inline size-3.5 align-[-2px] text-muted-foreground"
+                  aria-label="Said by voice"
+                />
               )}
-              {m.via === "button" ? `▶ ${t}` : t}
+              {m.via === "button" && (
+                <IconClick
+                  className="mr-1.5 inline size-3.5 align-[-2px] text-muted-foreground"
+                  aria-label="Clicked"
+                />
+              )}
+              {t}
             </BubbleContent>
           </Bubble>
         </MessageContent>
@@ -336,16 +371,16 @@ function MessageView({
   }
   return (
     <Message align="start">
-      <MessageAvatar className="size-6 min-w-6 self-start border bg-card">
+      <MessageAvatar className="mt-0.5 size-6 min-w-6 self-start bg-foreground text-background">
         <IconSparkles className="size-3.5" />
       </MessageAvatar>
-      <MessageContent className="gap-2">
+      <MessageContent className="gap-3">
         {m.pending ? (
           <>
             <p className="flex items-center gap-2 leading-6 text-muted-foreground">
               <Spinner /> Thinking…
             </p>
-            <Skeleton className="h-28 rounded-[14px]" />
+            <Skeleton className="h-28 rounded-xl" />
           </>
         ) : (
           m.parts.map((p, i) => (
@@ -379,7 +414,11 @@ function PartView({
 }) {
   switch (p.kind) {
     case "text":
-      return <p className="text-sm leading-[1.625]">{p.text}</p>
+      return (
+        <p className="max-w-[65ch] text-sm leading-[1.625] text-pretty">
+          {p.text}
+        </p>
+      )
     case "plan":
       return <PlanCard planId={p.planId} />
     case "widget":
@@ -396,12 +435,21 @@ function PartView({
       return (
         <div
           className={cn(
-            "rounded-[10px] border-l-4 px-3 py-1.5 text-sm",
-            p.tone === "warning"
-              ? "border-warning bg-warning/10"
-              : "border-primary/40 bg-muted"
+            "flex items-start gap-2 rounded-xl px-3 py-2 text-sm",
+            p.tone === "warning" ? "bg-warning/10" : "bg-background"
           )}
         >
+          {p.tone === "warning" ? (
+            <IconAlertTriangle
+              className="mt-0.5 size-4 shrink-0 text-warning"
+              aria-hidden
+            />
+          ) : (
+            <IconInfoCircle
+              className="mt-0.5 size-4 shrink-0 text-muted-foreground"
+              aria-hidden
+            />
+          )}
           {p.text}
         </div>
       )
@@ -440,85 +488,89 @@ function Composer() {
   }
   return (
     <form
-      className="flex items-center gap-2 border-t bg-card p-3"
+      className="px-3 pt-1 pb-3"
       onSubmit={(e) => {
         e.preventDefault()
         submit()
       }}
     >
-      <Tooltip>
-        <TooltipTrigger
-          render={
-            <Button
-              type="button"
-              variant={listening ? "destructive" : "outline"}
-              size="icon-lg"
-              aria-label="Talk"
-              className={cn(listening && "animate-pulse")}
-              onPointerDown={() => setListening(true)}
-              onPointerUp={() => setListening(false)}
-              onPointerLeave={() => setListening(false)}
-            >
-              <IconMicrophone />
-            </Button>
-          }
-        />
-        <TooltipContent>
-          Hold to talk, or press Space to start and stop
-        </TooltipContent>
-      </Tooltip>
-      <Input
-        value={draft}
-        onChange={(e) => setDraft(e.target.value)}
-        placeholder={
-          listening ? "Listening…" : "Ask, or tell it to do something…"
-        }
-        className="h-9 flex-1 bg-background"
-        aria-label="Message"
-      />
-      <Tooltip>
-        <TooltipTrigger
-          render={
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-lg"
-              aria-label="Read answers aloud"
-              aria-pressed={readAloud}
-              onClick={() => setReadAloud((v) => !v)}
-            >
-              {readAloud ? <IconVolume /> : <IconVolumeOff />}
-            </Button>
-          }
-        />
-        <TooltipContent>Read answers aloud</TooltipContent>
-      </Tooltip>
-      {answering === activeId && (
+      <div className="flex items-center gap-1 rounded-2xl bg-background p-1.5 ring-1 ring-foreground/[0.06] transition-shadow focus-within:ring-foreground/20 dark:bg-background/60">
         <Tooltip>
           <TooltipTrigger
             render={
               <Button
                 type="button"
-                variant="outline"
-                size="icon-lg"
-                aria-label="Stop"
-                onClick={stop}
+                variant={listening ? "destructive" : "ghost"}
+                size="icon"
+                aria-label="Talk"
+                className={cn(listening && "animate-pulse")}
+                onPointerDown={() => setListening(true)}
+                onPointerUp={() => setListening(false)}
+                onPointerLeave={() => setListening(false)}
               >
-                <IconPlayerStopFilled />
+                <IconMicrophone />
               </Button>
             }
           />
-          <TooltipContent>Stop the answer</TooltipContent>
+          <TooltipContent>
+            Hold to talk, or press Space to start and stop
+          </TooltipContent>
         </Tooltip>
-      )}
-      <Button
-        type="submit"
-        size="icon-lg"
-        aria-label="Send"
-        disabled={!draft.trim()}
-      >
-        <IconSend />
-      </Button>
+        <Input
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          placeholder={
+            listening ? "Listening…" : "Ask, or tell it to do something…"
+          }
+          className="h-8 flex-1 border-0 bg-transparent! px-1.5 shadow-none focus-visible:ring-0"
+          aria-label="Message"
+        />
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                aria-label="Read answers aloud"
+                className="text-muted-foreground"
+                aria-pressed={readAloud}
+                onClick={() => setReadAloud((v) => !v)}
+              >
+                {readAloud ? <IconVolume /> : <IconVolumeOff />}
+              </Button>
+            }
+          />
+          <TooltipContent>Read answers aloud</TooltipContent>
+        </Tooltip>
+        {answering === activeId && (
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="icon"
+                  aria-label="Stop"
+                  onClick={stop}
+                >
+                  <IconPlayerStopFilled />
+                </Button>
+              }
+            />
+            <TooltipContent>Stop the answer</TooltipContent>
+          </Tooltip>
+        )}
+        <Button
+          type="submit"
+          size="icon"
+          aria-label="Send"
+          disabled={!draft.trim()}
+          className="rounded-full"
+        >
+          <IconArrowUp />
+        </Button>
+      </div>
     </form>
   )
 }

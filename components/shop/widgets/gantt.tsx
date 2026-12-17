@@ -83,7 +83,7 @@ export function Gantt({
       <div className="overflow-x-auto">
         <div className="min-w-[520px]">
           {/* Day headers */}
-          <div className="flex border-b">
+          <div className="flex border-b border-foreground/[0.06]">
             <div style={{ width: LABEL_COL }} className="shrink-0" />
             <div
               className="grid flex-1"
@@ -187,17 +187,21 @@ function GanttRowView({
       : onAsk(`Show ${row.label}`)
 
   return (
-    <div className="flex border-b last:border-b-0">
+    <div className="flex border-b border-foreground/[0.06] last:border-b-0">
       <button
         type="button"
         onClick={labelClick}
         style={{ width: LABEL_COL }}
-        className="shrink-0 py-1 pr-2 pl-4 text-left text-sm leading-[18px] hover:underline"
+        className="group/label shrink-0 py-1.5 pr-3 text-left text-sm leading-[18px]"
       >
         {groupBy === "job" ? (
           <>
-            Job {row.id}
-            <br />({data.jobs[row.id].customer})
+            <span className="block font-medium group-hover/label:underline">
+              Job {row.id}
+            </span>
+            <span className="block text-xs leading-4 text-muted-foreground">
+              {data.jobs[row.id].customer}
+            </span>
           </>
         ) : (
           row.label
@@ -221,8 +225,8 @@ function GanttRowView({
             <div
               key={d}
               className={cn(
-                "border-l border-border/60 first:border-l-0",
-                d === TODAY && "bg-primary/5",
+                "border-l border-foreground/[0.04] first:border-l-0",
+                d === TODAY && "bg-foreground/[0.03]",
                 isWeekend(d) && "bg-muted/60",
                 d > FIRM_UNTIL && "pattern-hatch"
               )}

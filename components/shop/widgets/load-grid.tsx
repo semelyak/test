@@ -7,7 +7,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip"
-import { fmtCol, fmtDay, FIRM_UNTIL, isWeekend } from "@/lib/dates"
+import { fmtCol, fmtDay, FIRM_UNTIL, isWeekend, TODAY } from "@/lib/dates"
 import { loadRows, viewDays } from "@/lib/shop"
 import { useShop } from "@/lib/store"
 import type { ShopData, WidgetSpec } from "@/lib/types"
@@ -48,7 +48,7 @@ export function LoadGrid({
   return (
     <div className="overflow-x-auto">
       <div
-        className="grid min-w-[420px] gap-1"
+        className="grid min-w-[420px] gap-1.5"
         style={{
           gridTemplateColumns: `minmax(96px, max-content) repeat(${days.length}, minmax(${colMin}px, 1fr))`,
         }}
@@ -57,7 +57,12 @@ export function LoadGrid({
         {days.map((d) => (
           <div
             key={d}
-            className="flex h-6 flex-col items-center justify-end text-xs text-muted-foreground"
+            className={cn(
+              "flex h-6 flex-col items-center justify-end text-xs",
+              d === TODAY
+                ? "font-medium text-foreground"
+                : "text-muted-foreground"
+            )}
           >
             {fmtCol(d)}
             {d > FIRM_UNTIL && <span className="text-[10px]">tentative</span>}
@@ -68,7 +73,7 @@ export function LoadGrid({
           return [
             <div
               key={`${row.id}-l`}
-              className="flex h-8 items-center truncate pr-2 text-sm"
+              className="flex h-8 items-center truncate pr-3 text-sm"
               title={row.label}
             >
               {row.label}
@@ -84,7 +89,7 @@ export function LoadGrid({
               else if (cap === 0 && !c.booked) label = ""
               else if (over)
                 label = (
-                  <span className="flex items-center gap-1 font-semibold text-bad">
+                  <span className="flex items-center gap-1 font-medium text-bad">
                     <IconAlertTriangle className="size-3" aria-hidden />
                     {fmtH(c.booked - cap)} over
                   </span>
@@ -115,12 +120,12 @@ export function LoadGrid({
                           send(`What's on ${row.label} on ${fmtDay(c.day)}?`)
                         }
                         className={cn(
-                          "relative flex h-8 items-center justify-center overflow-hidden rounded-[4px] bg-muted text-xs tabular",
-                          cap !== null && !over
-                            ? "text-muted-foreground"
-                            : "text-foreground",
-                          over && "bg-bad/15",
-                          isWeekend(c.day) && "bg-muted/40",
+                          "relative flex h-8 items-center justify-center overflow-hidden rounded-md bg-muted/70 text-xs tabular transition-colors hover:bg-muted dark:bg-muted/50",
+                          c.booked > 0
+                            ? "text-foreground"
+                            : "text-muted-foreground/70",
+                          over && "bg-bad/10 hover:bg-bad/15 dark:bg-bad/15",
+                          isWeekend(c.day) && "bg-muted/30",
                           c.day > FIRM_UNTIL && "pattern-hatch"
                         )}
                       >
@@ -130,10 +135,10 @@ export function LoadGrid({
                             className={cn(
                               "absolute inset-y-0 left-0",
                               cap === null
-                                ? "bg-primary/35"
+                                ? "bg-foreground/15"
                                 : pct > 85
-                                  ? "bg-warning/30"
-                                  : "bg-ok/30"
+                                  ? "bg-warning/25"
+                                  : "bg-ok/20"
                             )}
                             style={{ width: `${fill * 100}%` }}
                           />

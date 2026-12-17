@@ -90,7 +90,7 @@ export function JobForm({ formId, live }: { formId: string; live: boolean }) {
   if (!form) return null
   if (!live) {
     return (
-      <div className="rounded-[14px] border border-dashed px-3 py-2 text-sm text-muted-foreground">
+      <div className="rounded-xl bg-background px-3 py-2 text-sm text-muted-foreground dark:bg-background/50">
         Job form · continued below
       </div>
     )
@@ -151,8 +151,8 @@ export function JobForm({ formId, live }: { formId: string; live: boolean }) {
     <fieldset
       disabled={closed}
       className={cn(
-        "flex flex-col gap-1 rounded-[14px] border-2 bg-card p-3",
-        closed ? "border-muted opacity-80" : "border-primary/50"
+        "flex flex-col gap-1 rounded-xl bg-background p-3 dark:bg-background/50",
+        closed && "opacity-70"
       )}
     >
       <div className="mb-1 flex items-center gap-2">
@@ -280,7 +280,7 @@ export function JobForm({ formId, live }: { formId: string; live: boolean }) {
       {/* Steps */}
       <div
         className={cn(
-          "mt-1 flex flex-col gap-2 rounded-[10px] p-2 ring-1 ring-border",
+          "mt-1 flex flex-col gap-2 rounded-xl bg-card p-2.5",
           firstMissing === "steps" && "bg-primary/5 ring-2 ring-primary/60"
         )}
       >

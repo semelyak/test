@@ -20,6 +20,7 @@ export function ActionButton({
   effect,
   used,
   stacked,
+  quiet,
   disabledReason,
   onClick,
   className,
@@ -29,6 +30,8 @@ export function ActionButton({
   effect?: string
   used?: boolean
   stacked?: boolean
+  /** A soft pill for list rows: secondary fill, smaller, no lightning. */
+  quiet?: boolean
   disabledReason?: string
   onClick: () => void
   className?: string
@@ -36,16 +39,18 @@ export function ActionButton({
   const isDismiss = label === "Dismiss" || label === "Reject"
   const variant = used
     ? "outline"
-    : primary
-      ? "default"
-      : isDismiss
-        ? "ghost"
-        : "outline"
+    : quiet
+      ? "secondary"
+      : primary
+        ? "default"
+        : isDismiss
+          ? "ghost"
+          : "outline"
   const showEffect = stacked && effect && primary
   const btn = (
     <Button
       variant={variant}
-      size="default"
+      size={quiet ? "sm" : "default"}
       disabled={used || !!disabledReason}
       onClick={onClick}
       className={cn(
@@ -58,7 +63,7 @@ export function ActionButton({
       <span className="flex items-center gap-1.5">
         {used ? (
           <IconCheck data-icon="inline-start" />
-        ) : primary ? (
+        ) : primary && !quiet ? (
           <IconBolt data-icon="inline-start" />
         ) : null}
         <span className="truncate">{used ? "Done" : label}</span>

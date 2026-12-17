@@ -1,15 +1,14 @@
 "use client"
 
 import {
-  IconCircleCheck,
+  IconAlertTriangle,
   IconChevronDown,
+  IconCircleCheck,
   IconClock,
   IconInfoCircle,
-  IconAlertTriangle,
 } from "@tabler/icons-react"
 import { useEffect, useRef } from "react"
 
-import { Button } from "@/components/ui/button"
 import { useShop } from "@/lib/store"
 import type { ShopCard } from "@/lib/types"
 import { cn } from "@/lib/utils"
@@ -34,6 +33,10 @@ const SEV_ICON = {
   ),
 }
 
+/**
+ * One inbox row. Collapsed it is a quiet line (icon, title, a soft action pill);
+ * opened it shows the detail, the effect and the strong primary button.
+ */
 export function CardRow({
   card,
   compact,
@@ -43,7 +46,7 @@ export function CardRow({
 }) {
   const cardAction = useShop((s) => s.cardAction)
   const highlight = useShop((s) => s.highlightCardId === card.id)
-  const open = useShop((s) => !!s.expanded[card.id])
+  const open = useShop((s) => !!s.expanded[card.id]) && !compact
   const toggleExpanded = useShop((s) => s.toggleExpanded)
   const ref = useRef<HTMLDivElement>(null)
 
@@ -64,71 +67,101 @@ export function CardRow({
     <div
       ref={ref}
       className={cn(
-        "animate-in rounded-[10px] border bg-card shadow-xs transition-shadow duration-300 fade-in slide-in-from-top-1",
-        handled && "opacity-70",
-        highlight && "ring-2 ring-primary"
+        "transition-[background-color,box-shadow] duration-300",
+        open && "bg-background/60 dark:bg-background/30",
+        highlight && "ring-2 ring-foreground/20 ring-inset"
       )}
     >
-      <div className="flex min-h-8 items-center gap-2 py-1.5 pr-1.5 pl-3">
-        {handled ? (
-          <IconCircleCheck
-            className="size-4 shrink-0 text-ok"
-            aria-label="Resolved"
-          />
-        ) : (
-          SEV_ICON[card.severity]
-        )}
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-medium">{card.title}</p>
-          {handled && (
-            <p className="truncate text-xs text-ok">✓ {card.handled!.what}</p>
+      <div className="flex min-h-11 items-center gap-3 py-1.5 pr-2 pl-4">
+        <button
+          type="button"
+          onClick={() => !compact && toggleExpanded(card.id)}
+          aria-expanded={compact ? undefined : open}
+          aria-label={
+            compact
+              ? undefined
+              : `${open ? "Show less" : "Show more"}: ${card.title}`
+          }
+          className="flex min-w-0 flex-1 items-center gap-3 text-left"
+        >
+          {handled ? (
+            <IconCircleCheck
+              className="size-4 shrink-0 text-ok"
+              aria-label="Resolved"
+            />
+          ) : (
+            SEV_ICON[card.severity]
           )}
-        </div>
-        {!handled && head && (
+          <span className="min-w-0 flex-1">
+            <span
+              className={cn(
+                "block truncate text-sm",
+                handled
+                  ? "text-muted-foreground"
+                  : "font-medium text-foreground"
+              )}
+            >
+              {card.title}
+            </span>
+            {handled && (
+              <span className="block truncate text-xs text-ok">
+                {card.handled!.what}
+              </span>
+            )}
+          </span>
+          <span className="hidden shrink-0 text-xs text-muted-foreground tabular @[560px]:inline">
+            {card.time}
+          </span>
+        </button>
+        {!handled && head && !open && (
           <ActionButton
             label={head.label}
             primary={head.primary}
             effect={head.effect}
             disabledReason={head.disabledReason}
+            quiet
             onClick={() => cardAction(card.id, headIdx)}
             className="max-w-[45cqw] shrink"
           />
         )}
         {!compact && (
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label={open ? "Show less" : "Show more"}
-            aria-expanded={open}
+          <IconChevronDown
+            aria-hidden
             onClick={() => toggleExpanded(card.id)}
-          >
-            <IconChevronDown
-              className={cn("transition-transform", open && "rotate-180")}
-            />
-          </Button>
+            className={cn(
+              "size-4 shrink-0 cursor-pointer text-muted-foreground transition-transform duration-200",
+              open && "rotate-180"
+            )}
+          />
         )}
       </div>
 
-      {open && !compact && (
-        <div className="flex flex-col gap-2 pr-3 pb-3 pl-9">
-          <p className="text-sm text-muted-foreground">
-            {card.detail} <span className="text-xs">· {card.time}</span>
+      {open && (
+        <div className="flex flex-col gap-3 pr-4 pb-4 pl-11">
+          <p className="max-w-[65ch] text-sm text-muted-foreground">
+            {card.detail}
           </p>
           {card.nothingCanSave && !handled && (
-            <div className="rounded-[10px] bg-bad/10 px-3 py-2 text-sm text-bad">
+            <div className="flex items-start gap-2 rounded-xl bg-bad/[0.07] px-3 py-2.5 text-sm text-bad">
+              <IconAlertTriangle
+                className="mt-0.5 size-4 shrink-0"
+                aria-hidden
+              />
               {card.nothingCanSave}
             </div>
           )}
-          {head?.effect && !handled && (
-            <p className="text-xs text-muted-foreground">{head.effect}</p>
-          )}
           {card.widget && <Widget spec={card.widget} place="card" />}
-          {!handled && others.length > 0 && (
-            <div className="flex flex-wrap gap-2">
-              {card.nothingCanSave && (
-                <p className="w-full text-xs font-medium text-muted-foreground">
-                  Or plan around it
-                </p>
+          {!handled && (head || others.length > 0) && (
+            <div className="flex flex-wrap items-center gap-2">
+              {head && (
+                <ActionButton
+                  label={head.label}
+                  primary={head.primary}
+                  effect={head.effect}
+                  disabledReason={head.disabledReason}
+                  stacked
+                  onClick={() => cardAction(card.id, headIdx)}
+                />
               )}
               {others.map((a) => (
                 <ActionButton
@@ -147,6 +180,30 @@ export function CardRow({
   )
 }
 
+function Group({
+  label,
+  count,
+  children,
+}: {
+  label: string
+  count: number
+  children: React.ReactNode
+}) {
+  return (
+    <section className="flex flex-col gap-2">
+      <h3 className="flex items-baseline gap-2 px-1 text-sm font-medium">
+        {label}
+        <span className="text-xs font-normal text-muted-foreground tabular">
+          {count}
+        </span>
+      </h3>
+      <div className="divide-y divide-foreground/[0.06] overflow-hidden rounded-2xl bg-card shadow-[0_1px_2px_rgb(0_0_0/0.03)] dark:shadow-none">
+        {children}
+      </div>
+    </section>
+  )
+}
+
 export function NeedsYou() {
   const cards = useShop((s) => s.cards)
   const open = cards.filter((c) => !c.handled)
@@ -157,17 +214,10 @@ export function NeedsYou() {
     { key: "info", label: "For information" },
   ] as const
 
-  if (!open.length && !handled.length) {
-    return (
-      <p className="p-6 text-center text-sm text-muted-foreground">
-        Nothing needs you right now.
-      </p>
-    )
-  }
   return (
-    <div className="@container flex flex-col gap-3 p-3">
+    <div className="@container flex flex-col gap-6 px-4 pt-1 pb-6">
       {!open.length && (
-        <p className="py-4 text-center text-sm text-muted-foreground">
+        <p className="py-10 text-center text-sm text-muted-foreground">
           Nothing needs you right now.
         </p>
       )}
@@ -175,25 +225,21 @@ export function NeedsYou() {
         const list = open.filter((c) => c.severity === g.key)
         if (!list.length) return null
         return (
-          <section key={g.key} className="flex flex-col gap-1.5">
-            <h3 className="text-xs font-semibold text-muted-foreground">
-              {g.label} · {list.length}
-            </h3>
+          <Group key={g.key} label={g.label} count={list.length}>
             {list.map((c) => (
               <CardRow key={c.id} card={c} />
             ))}
-          </section>
+          </Group>
         )
       })}
       {handled.length > 0 && (
-        <section className="flex flex-col gap-1.5">
-          <h3 className="text-xs font-semibold text-muted-foreground">
-            Recently handled · {handled.length}
-          </h3>
-          {handled.map((c) => (
-            <CardRow key={c.id} card={c} />
-          ))}
-        </section>
+        <div className="opacity-80">
+          <Group label="Recently handled" count={handled.length}>
+            {handled.map((c) => (
+              <CardRow key={c.id} card={c} />
+            ))}
+          </Group>
+        </div>
       )}
     </div>
   )

@@ -65,7 +65,8 @@
 
 :root {
   --radius: 0.625rem;
-  --background: oklch(1 0 0);
+  /* App: warm off-white canvas so white surfaces separate by value, not borders (Calm Light) */
+  --background: oklch(0.975 0.003 95);
   --foreground: oklch(0.145 0 0);
   --card: oklch(1 0 0);
   --card-foreground: oklch(0.145 0 0);
@@ -147,6 +148,18 @@
 @layer base {
   * {
     @apply border-border outline-ring/50;
+  }
+  /* App: browser surfaces carry the palette */
+  ::selection {
+    background: color-mix(in oklch, var(--foreground) 14%, transparent);
+  }
+  input,
+  textarea {
+    caret-color: var(--foreground);
+  }
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in oklch, var(--foreground) 18%, transparent) transparent;
   }
   body {
     @apply bg-background text-foreground;

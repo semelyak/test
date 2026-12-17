@@ -1,6 +1,6 @@
 "use client"
 
-import { IconCommand, IconRefresh, IconSparkles } from "@tabler/icons-react"
+import { IconRefresh, IconSearch, IconSparkles } from "@tabler/icons-react"
 
 import { useDefaultLayout } from "react-resizable-panels"
 
@@ -30,6 +30,10 @@ import { WorkPane } from "./work-pane"
 const CHAT_MIN_PX = 360
 const CHAT_MAX = "65%"
 const WORK_MIN_PX = 420
+
+/** The chat floats as one white sheet on the canvas: separation by value, not borders. */
+const CHAT_SHEET =
+  "flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-2xl bg-card shadow-[0_1px_2px_rgb(0_0_0/0.04),0_12px_32px_-16px_rgb(0_0_0/0.10)] dark:shadow-none"
 
 export function AppShell() {
   const wide = useMediaQuery("(min-width: 1024px)")
@@ -62,9 +66,8 @@ export function AppShell() {
               </section>
             </ResizablePanel>
             <ResizableHandle
-              withHandle
               aria-label="Resize chat"
-              className="transition-colors hover:bg-ring data-[separator=active]:bg-ring"
+              className="w-2 bg-transparent transition-colors after:w-2 hover:bg-foreground/5 data-[separator=active]:bg-foreground/10"
             />
             <ResizablePanel
               id="chat"
@@ -73,10 +76,7 @@ export function AppShell() {
               maxSize={CHAT_MAX}
               className="flex min-w-0 flex-col"
             >
-              <section
-                className="flex min-h-0 min-w-0 flex-1 flex-col"
-                aria-label="Chat"
-              >
+              <section className={CHAT_SHEET + " mr-2 mb-2"} aria-label="Chat">
                 <ChatPane />
               </section>
             </ResizablePanel>
@@ -84,15 +84,12 @@ export function AppShell() {
         ) : (
           <main className="grid min-h-0 flex-1 grid-rows-2">
             <section
-              className="flex min-h-0 min-w-0 flex-col border-b"
+              className="flex min-h-0 min-w-0 flex-col"
               aria-label="Work"
             >
               <WorkPane />
             </section>
-            <section
-              className="flex min-h-0 min-w-0 flex-col"
-              aria-label="Chat"
-            >
+            <section className={CHAT_SHEET + " mx-2 mb-2"} aria-label="Chat">
               <ChatPane />
             </section>
           </main>
@@ -107,26 +104,46 @@ export function AppShell() {
 function Header() {
   const { setPaletteOpen, recheckErp } = useShop.getState()
   return (
-    <header className="flex items-center gap-3 border-b bg-card px-4 py-2">
-      <div className="flex size-8 items-center justify-center rounded-[10px] bg-primary text-primary-foreground">
+    <header className="flex items-center gap-3 px-4 pt-3 pb-2">
+      <div className="flex size-8 shrink-0 items-center justify-center rounded-[10px] bg-primary text-primary-foreground">
         <IconSparkles className="size-4" />
       </div>
       <div className="min-w-0 flex-1">
-        <h1 className="font-heading text-base leading-5 font-semibold">
+        <h1 className="font-heading text-[15px] leading-5 font-semibold tracking-tight">
           Shop Assistant
         </h1>
-        <p className="truncate text-xs text-muted-foreground">
-          Prototype · live on {ERP_NAME} · {TODAY}
+        <p className="flex items-center gap-1.5 truncate text-xs text-muted-foreground">
+          <span className="relative flex size-1.5 shrink-0" aria-hidden>
+            <span className="absolute inline-flex size-full animate-ping rounded-full bg-ok opacity-50 motion-reduce:animate-none" />
+            <span className="relative inline-flex size-1.5 rounded-full bg-ok" />
+          </span>
+          <span className="truncate">
+            Live on {ERP_NAME} · {TODAY}
+          </span>
         </p>
       </div>
-      <ThemeSwitcher />
-      <Button
-        variant="outline"
+      <button
+        type="button"
         aria-label="⌘K command menu"
         onClick={() => setPaletteOpen(true)}
+        className="group hidden h-8 w-60 items-center gap-2 rounded-full bg-card px-3 text-sm text-muted-foreground shadow-[0_1px_2px_rgb(0_0_0/0.05)] ring-1 ring-foreground/5 transition-colors hover:text-foreground sm:flex dark:bg-muted/50"
       >
-        <IconCommand data-icon="inline-start" />K
+        <IconSearch className="size-4" />
+        <span className="flex-1 text-left">Ask or jump to…</span>
+        <kbd className="rounded-md bg-muted px-1.5 font-mono text-[11px] text-muted-foreground">
+          ⌘K
+        </kbd>
+      </button>
+      <Button
+        variant="ghost"
+        size="icon"
+        aria-label="⌘K command menu"
+        onClick={() => setPaletteOpen(true)}
+        className="sm:hidden"
+      >
+        <IconSearch />
       </Button>
+      <ThemeSwitcher />
       <Tooltip>
         <TooltipTrigger
           render={

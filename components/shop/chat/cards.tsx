@@ -3,7 +3,6 @@
 import { IconCalendarCheck, IconCalendarX, IconBolt } from "@tabler/icons-react"
 import { useState } from "react"
 
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { fmtDay } from "@/lib/dates"
 import { personName, wcName } from "@/lib/shop"
@@ -12,50 +11,68 @@ import type { FitResult } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
 const STATUS_LABEL = {
-  pending: "not applied yet",
-  applied: "applied",
-  refused: "refused",
-  simulated: "simulated",
+  pending: "Not applied yet",
+  applied: "Applied",
+  refused: "Refused",
+  simulated: "Simulated",
 } as const
 
 export function PlanCard({ planId }: { planId: string }) {
   const plan = useShop((s) => s.plans[planId])
   const [all, setAll] = useState(false)
   if (!plan) return null
-  const lines = all ? plan.lines : plan.lines.slice(0, 6)
+  const [head, ...changes] = plan.lines
+  const lines = all ? changes : changes.slice(0, 6)
   return (
-    <div
-      className={cn(
-        "rounded-[14px] border-2 bg-card p-3",
-        plan.status === "pending" && "border-primary/50",
-        plan.status === "applied" && "border-ok/50",
-        plan.status === "refused" && "border-bad/50",
-        plan.status === "simulated" &&
-          "border-dashed border-muted-foreground/50"
-      )}
-    >
-      <div className="mb-1 flex items-center gap-1.5 text-xs text-muted-foreground">
-        <IconBolt className="size-3.5" />
+    <div className="rounded-xl bg-background p-4 dark:bg-background/50">
+      <div className="mb-2 flex items-center gap-2 text-xs text-muted-foreground">
+        <IconBolt className="size-3.5" aria-hidden />
         Plan
         <span className="flex-1" />
-        <Badge variant={plan.status === "pending" ? "default" : "secondary"}>
-          {STATUS_LABEL[plan.status]}
-        </Badge>
+        <span className="flex items-center gap-1.5">
+          <span
+            aria-hidden
+            className={cn(
+              "size-1.5 rounded-full",
+              plan.status === "pending" && "bg-warning",
+              plan.status === "applied" && "bg-ok",
+              plan.status === "refused" && "bg-bad",
+              plan.status === "simulated" && "bg-muted-foreground"
+            )}
+          />
+          <span className={cn(plan.status === "applied" && "text-ok")}>
+            {STATUS_LABEL[plan.status]}
+          </span>
+        </span>
       </div>
-      <p className="mb-1 font-semibold">{plan.title}</p>
-      <ul className="list-disc pl-5 text-sm leading-[22px]">
-        {lines.map((l) => (
-          <li key={l}>{l}</li>
-        ))}
+      <p className="font-heading text-[15px] leading-5 font-medium tracking-tight text-pretty">
+        {plan.title}
+      </p>
+      {head && <p className="mt-1 text-[13px] text-muted-foreground">{head}</p>}
+      <ul className="mt-3 flex flex-col divide-y divide-foreground/[0.06] text-sm">
+        {lines.map((l) => {
+          const [what, change] = l.split(": ")
+          return (
+            <li
+              key={l}
+              className="flex flex-wrap items-baseline gap-x-2 py-1.5"
+            >
+              <span className="text-muted-foreground">
+                {change ? what : ""}
+              </span>
+              <span className="font-medium">{change ?? what}</span>
+            </li>
+          )
+        })}
       </ul>
-      {plan.lines.length > 6 && (
+      {changes.length > 6 && (
         <Button
           variant="link"
           size="xs"
           className="px-0"
           onClick={() => setAll((v) => !v)}
         >
-          {all ? "Fewer" : `All ${plan.lines.length} changes`}
+          {all ? "Fewer" : `All ${changes.length} changes`}
         </Button>
       )}
     </div>
@@ -68,8 +85,8 @@ export function FitCard({ fit }: { fit: FitResult }) {
   return (
     <div
       className={cn(
-        "flex gap-3 rounded-[14px] border-2 p-3 text-sm",
-        fit.feasible ? "border-ok/50 bg-ok/5" : "border-bad/50 bg-bad/5"
+        "flex gap-3 rounded-xl p-4 text-sm",
+        fit.feasible ? "bg-ok/[0.07]" : "bg-bad/[0.07]"
       )}
     >
       <Icon
