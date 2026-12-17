@@ -1,10 +1,9 @@
 "use client"
 
 import { IconTrash } from "@tabler/icons-react"
+import type * as React from "react"
 
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Separator } from "@/components/ui/separator"
 import { useShop } from "@/lib/store"
 import { cn } from "@/lib/utils"
 
@@ -97,94 +96,118 @@ const STATUS_LABEL: Record<string, string> = {
   undone: "Undone",
 }
 
+/** A board-style card with a two-tone header: title in ink, scope muted. */
+function Panel({
+  title,
+  scope,
+  action,
+  children,
+}: {
+  title: string
+  scope?: string
+  action?: React.ReactNode
+  children: React.ReactNode
+}) {
+  return (
+    <section className="rounded-2xl bg-card p-5 shadow-[0_1px_2px_rgb(0_0_0/0.03)] dark:shadow-none">
+      <header className="mb-3 flex items-center gap-3">
+        <h3 className="min-w-0 flex-1 truncate font-heading text-base leading-5 tracking-tight">
+          <span className="font-medium">{title}</span>
+          {scope && <span className="text-muted-foreground"> · {scope}</span>}
+        </h3>
+        {action}
+      </header>
+      {children}
+    </section>
+  )
+}
+
 export function ContextTab() {
   const chat = useShop((s) => s.chats.find((c) => c.id === s.activeChatId))
   const memory = useShop((s) => s.memory)
   const deleteChat = useShop((s) => s.deleteChat)
-  const label =
-    "text-xs font-semibold tracking-wide text-muted-foreground uppercase"
+  const messages = chat?.messages.length ?? 0
+  const turns = chat?.messages.filter((m) => m.role === "user").length ?? 0
+  const chip =
+    "inline-flex items-center gap-1 rounded-full bg-foreground/[0.05] px-2.5 py-1 text-xs"
   return (
-    <div className="flex flex-col gap-4 p-4 text-sm">
-      <section className="flex flex-col gap-1">
-        <div className="flex items-center gap-2">
-          <h3 className="flex-1 truncate font-semibold">
-            {chat?.title ?? "New chat"}
-          </h3>
-          {chat && chat.messages.length > 0 && (
+    <div className="flex flex-col gap-4 px-4 pt-1 pb-6 text-sm">
+      <Panel
+        title={chat?.title ?? "New chat"}
+        scope={`${messages} message${messages === 1 ? "" : "s"}, ${turns} turn${turns === 1 ? "" : "s"}`}
+        action={
+          chat && messages > 0 ? (
             <Button
-              variant="outline"
+              variant="ghost"
               size="sm"
+              className="-my-1 -mr-1.5 text-muted-foreground"
               onClick={() => deleteChat(chat.id)}
             >
               <IconTrash data-icon="inline-start" />
               Delete chat
             </Button>
-          )}
-        </div>
-        <p className="font-mono text-xs text-muted-foreground">
-          messages: {chat?.messages.length ?? 0} · turns:{" "}
-          {chat?.messages.filter((m) => m.role === "user").length ?? 0}
+          ) : undefined
+        }
+      >
+        <p className="text-[13px] text-muted-foreground">
+          What &ldquo;it&rdquo;, &ldquo;that job&rdquo; and &ldquo;same for next
+          week&rdquo; refer to right now
         </p>
-      </section>
-
-      <section className="flex flex-col gap-2">
-        <h4 className={label}>
-          Focus (what &quot;it&quot;, &quot;that job&quot;, &quot;same for next
-          week&quot; mean)
-        </h4>
-        {chat?.messages.length ? (
-          <div className="flex flex-wrap gap-1.5">
-            <Badge variant="secondary" className="font-mono">
-              view: board
-            </Badge>
-            <Badge variant="secondary" className="font-mono">
-              range: this week
-            </Badge>
+        {messages ? (
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            <span className={chip}>
+              <span className="text-muted-foreground">View</span> Board
+            </span>
+            <span className={chip}>
+              <span className="text-muted-foreground">Range</span> This week
+            </span>
           </div>
         ) : (
-          <p className="text-muted-foreground">Nothing in focus yet.</p>
+          <p className="mt-2 text-muted-foreground">Nothing in focus yet.</p>
         )}
-      </section>
+      </Panel>
 
-      <Separator />
-
-      <section className="flex flex-col gap-2">
-        <h4 className={label}>Memory — shared by all chats</h4>
-        {memory.map((m) => (
-          <div key={m.id} className="flex items-center gap-2">
-            <Badge variant={m.badge === "Learned" ? "secondary" : "outline"}>
-              {m.badge}
-            </Badge>
-            <span className="flex-1">{m.text}</span>
-            <span className="text-xs text-muted-foreground">{m.date}</span>
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              aria-label={`Delete ${m.text}`}
-              onClick={() =>
-                useShop.setState((s) => ({
-                  memory: s.memory.filter((x) => x.id !== m.id),
-                }))
-              }
-            >
-              <IconTrash />
-            </Button>
-          </div>
-        ))}
-        {!memory.length && (
+      <Panel title="Memory" scope="shared by all chats">
+        {memory.length ? (
+          <ul className="-mx-2 flex flex-col">
+            {memory.map((m) => (
+              <li
+                key={m.id}
+                className="group/mem flex items-center gap-3 rounded-lg px-2 py-2 transition-colors hover:bg-foreground/[0.04]"
+              >
+                <div className="min-w-0 flex-1">
+                  <p className="text-pretty">{m.text}</p>
+                  <p className="mt-0.5 text-xs text-muted-foreground">
+                    {m.badge} · {m.date}
+                  </p>
+                </div>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={`Forget: ${m.text}`}
+                  className="text-muted-foreground"
+                  onClick={() =>
+                    useShop.setState((s) => ({
+                      memory: s.memory.filter((x) => x.id !== m.id),
+                    }))
+                  }
+                >
+                  <IconTrash />
+                </Button>
+              </li>
+            ))}
+          </ul>
+        ) : (
           <p className="text-muted-foreground">
             Nothing yet. Say &quot;remember that my default range is next
             week&quot;, or approve, dismiss or undo a recommended plan.
           </p>
         )}
-      </section>
+      </Panel>
 
-      <Separator />
-
-      <section className="flex flex-col gap-2">
-        <h4 className={label}>View gaps — views that could not be built</h4>
+      <Panel title="View gaps" scope="views that couldn't be built">
         <p className="text-muted-foreground">No view has been refused yet.</p>
-      </section>
+      </Panel>
     </div>
   )
 }

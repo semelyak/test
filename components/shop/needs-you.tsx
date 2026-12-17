@@ -72,7 +72,7 @@ export function CardRow({
         highlight && "ring-2 ring-foreground/20 ring-inset"
       )}
     >
-      <div className="flex min-h-11 items-center gap-3 py-1.5 pr-2 pl-4">
+      <div className="flex min-h-14 items-center gap-3 py-2.5 pr-2 pl-4">
         <button
           type="button"
           onClick={() => !compact && toggleExpanded(card.id)}
@@ -93,9 +93,11 @@ export function CardRow({
             SEV_ICON[card.severity]
           )}
           <span className="min-w-0 flex-1">
+            {/* The title may take two lines; the time sits under it, so the right
+                edge is just the action and every row lines up. */}
             <span
               className={cn(
-                "block truncate text-sm",
+                "line-clamp-2 text-sm text-pretty",
                 handled
                   ? "text-muted-foreground"
                   : "font-medium text-foreground"
@@ -103,14 +105,14 @@ export function CardRow({
             >
               {card.title}
             </span>
-            {handled && (
-              <span className="block truncate text-xs text-ok">
-                {card.handled!.what}
-              </span>
-            )}
-          </span>
-          <span className="hidden shrink-0 text-xs text-muted-foreground tabular @[560px]:inline">
-            {card.time}
+            <span
+              className={cn(
+                "mt-0.5 block truncate text-xs tabular",
+                handled ? "text-ok" : "text-muted-foreground"
+              )}
+            >
+              {handled ? `${card.handled!.what} · ${card.time}` : card.time}
+            </span>
           </span>
         </button>
         {!handled && head && !open && (
@@ -121,7 +123,8 @@ export function CardRow({
             disabledReason={head.disabledReason}
             quiet
             onClick={() => cardAction(card.id, headIdx)}
-            className="max-w-[45cqw] shrink"
+            // A supporting pill, not a headline: smaller and regular weight.
+            className="h-7 max-w-[38cqw] shrink px-3 text-[13px] font-normal"
           />
         )}
         {!compact && (
