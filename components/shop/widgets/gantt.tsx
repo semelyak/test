@@ -165,7 +165,12 @@ export function Gantt({
   return (
     <div
       className="flex flex-col gap-3"
-      style={{ "--gantt-bg": surface } as React.CSSProperties}
+      style={
+        {
+          "--gantt-surface": surface,
+          "--gantt-bg": surface,
+        } as React.CSSProperties
+      }
     >
       <Toolbar view={view} days={days} setView={setView} />
 
@@ -563,19 +568,26 @@ function GanttRowView({
       : onAsk(`Show ${row.label}`)
 
   return (
-    <div className="flex border-b border-foreground/[0.06] last:border-b-0">
+    <div
+      className={cn(
+        "group/row flex border-b border-foreground/[0.06] bg-[var(--gantt-bg)] transition-colors duration-150 ease-out last:border-b-0",
+        // Hover or keyboard focus tints the whole row; label halos follow the same tint.
+        "hover:[--gantt-bg:color-mix(in_oklch,var(--gantt-surface)_95.5%,var(--foreground))]",
+        "focus-within:[--gantt-bg:color-mix(in_oklch,var(--gantt-surface)_95.5%,var(--foreground))]"
+      )}
+    >
       <button
         type="button"
         onClick={labelClick}
         style={{ width: LABEL_COL }}
-        className="group/label shrink-0 py-2 pr-3 text-left text-sm leading-[18px]"
+        className="group/label shrink-0 py-2 pr-3 pl-2 text-left text-sm leading-[18px]"
       >
         {groupBy === "job" ? (
           <>
             <span className="block font-medium group-hover/label:underline">
               Job {row.id}
             </span>
-            <span className="block truncate text-xs leading-4 text-muted-foreground">
+            <span className="block truncate text-xs leading-4 text-muted-foreground transition-colors group-hover/row:text-foreground/70">
               {data.jobs[row.id].customer}
             </span>
           </>
