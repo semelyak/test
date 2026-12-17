@@ -34,11 +34,17 @@ export function GanttPreview({
   onApply,
   onCancel,
   onUndo,
+  floating = false,
+  origin = "top",
 }: {
   preview: PreviewState
   onApply: () => void
   onCancel: () => void
   onUndo: () => void
+  /** Float next to the dropped bar instead of sitting under the Gantt. */
+  floating?: boolean
+  /** Which edge faces the bar; the card grows out of it. */
+  origin?: "top" | "bottom"
 }) {
   const apply = useRef<HTMLButtonElement>(null)
   useEffect(() => {
@@ -54,9 +60,19 @@ export function GanttPreview({
       onKeyDown={(e) => {
         if (e.key === "Escape" && preview.status === "open") onCancel()
       }}
-      className="animate-in rounded-xl bg-muted/60 p-3.5 duration-200 fade-in slide-in-from-top-1 dark:bg-muted/40"
+      className={cn(
+        "animate-in p-3.5 fade-in",
+        floating
+          ? cn(
+              "rounded-2xl bg-popover text-popover-foreground shadow-[0_16px_40px_-12px_rgb(0_0_0/0.22),0_2px_6px_rgb(0_0_0/0.06)] ring-1 ring-foreground/[0.06] duration-150 ease-out zoom-in-[0.97]",
+              origin === "top" ? "origin-top-left" : "origin-bottom-left"
+            )
+          : "rounded-xl bg-muted/60 duration-200 slide-in-from-top-1 dark:bg-muted/40"
+      )}
     >
-      <p className="font-heading text-sm font-medium tracking-tight">{preview.title}</p>
+      <p className="font-heading text-sm font-medium tracking-tight">
+        {preview.title}
+      </p>
 
       {preview.refused ? (
         <p className="mt-1.5 text-sm text-bad">{preview.refused}</p>
@@ -78,7 +94,9 @@ export function GanttPreview({
             </li>
           ))}
           {preview.finish && (
-            <li className={cn("mt-1 font-medium", toneClass(preview.finish.tone))}>
+            <li
+              className={cn("mt-1 font-medium", toneClass(preview.finish.tone))}
+            >
               {preview.finish.text}
             </li>
           )}
@@ -113,7 +131,12 @@ export function GanttPreview({
               Undo
             </Button>
             <span className="flex-1" />
-            <Button size="icon-sm" variant="ghost" aria-label="Close" onClick={onCancel}>
+            <Button
+              size="icon-sm"
+              variant="ghost"
+              aria-label="Close"
+              onClick={onCancel}
+            >
               <IconX />
             </Button>
           </>
@@ -122,7 +145,12 @@ export function GanttPreview({
           <>
             <span className="text-[13px] text-muted-foreground">Undone</span>
             <span className="flex-1" />
-            <Button size="icon-sm" variant="ghost" aria-label="Close" onClick={onCancel}>
+            <Button
+              size="icon-sm"
+              variant="ghost"
+              aria-label="Close"
+              onClick={onCancel}
+            >
               <IconX />
             </Button>
           </>
