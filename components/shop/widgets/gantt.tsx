@@ -7,10 +7,10 @@ import {
   IconChevronDown,
   IconChevronLeft,
   IconChevronRight,
-  IconMinus,
   IconPackage,
   IconPlayerPauseFilled,
-  IconPlus,
+  IconZoomIn,
+  IconZoomOut,
 } from "@tabler/icons-react"
 import { useEffect, useId, useRef, useState } from "react"
 import type * as React from "react"
@@ -37,6 +37,7 @@ import {
   fmtDayNc,
   FIRM_UNTIL,
   isWeekend,
+  startOfWeek,
   TODAY,
   workingDaysBetween,
   type ISODate,
@@ -73,6 +74,14 @@ const LANE = 24 // px per bar lane
 const BAR = 20
 const LABEL_COL = 150
 const MAX_ROWS = 10
+/** Named time scales for the segmented control (in working days on screen). */
+const SCALES = [
+  { label: "Week", span: 5 },
+  { label: "2 weeks", span: 10 },
+  { label: "Month", span: 20 },
+  { label: "Quarter", span: 65 },
+] as const
+
 /** Signed number of working days from a to b. */
 function workdayDiff(a: ISODate, b: ISODate) {
   if (a === b) return 0
@@ -391,7 +400,7 @@ function Toolbar({
     <div
       className={cn(
         // A control strip across the full width of the card, ruled above and below.
-        "flex flex-wrap items-center gap-2 border-y border-foreground/[0.06] py-2",
+        "@container/gtb flex flex-wrap items-center gap-2 border-y border-foreground/[0.06] py-2",
         place === "board" ? "-mx-5 px-5" : "-mx-4 px-4"
       )}
     >
@@ -432,7 +441,44 @@ function Toolbar({
 
       <span className="flex-1" />
 
-      <div className="flex items-center rounded-full bg-muted/70 p-0.5">
+      {/* Zoom. Wide: named scales as a segmented control; narrow: zoom icons.
+          ⌘-scroll and the +/− keys also step through the in-between levels. */}
+      {!SCALES.some((z) => z.span === view.span) && (
+        <span className="hidden text-xs text-muted-foreground tabular @[560px]/gtb:inline">
+          {zoomLabel(view.span)}
+        </span>
+      )}
+      <div
+        role="radiogroup"
+        aria-label="Time scale"
+        className="hidden items-center rounded-full bg-muted/70 p-0.5 @[560px]/gtb:flex"
+      >
+        {SCALES.map((z) => {
+          const on = view.span === z.span
+          return (
+            <button
+              key={z.span}
+              type="button"
+              role="radio"
+              aria-checked={on}
+              onClick={() =>
+                // Named scales start at the Monday of what you're looking at,
+                // so "Quarter" means this week onwards, not half in the past.
+                setView((v) => ({ start: startOfWeek(v.start), span: z.span }))
+              }
+              className={cn(
+                "h-7 rounded-full px-3 text-xs font-medium transition-[background-color,color,box-shadow] duration-150 ease-out",
+                on
+                  ? "bg-card text-foreground shadow-[0_1px_2px_rgb(0_0_0/0.08)] dark:bg-muted"
+                  : "text-muted-foreground hover:text-foreground"
+              )}
+            >
+              {z.label}
+            </button>
+          )
+        })}
+      </div>
+      <div className="flex items-center rounded-full bg-muted/70 p-0.5 @[560px]/gtb:hidden">
         <Tip tip="Zoom out (−, or ⌘ scroll)">
           <Button
             variant="ghost"
@@ -443,11 +489,11 @@ function Toolbar({
               setView((v) => zoomAround(v, days, zoomStep(v.span, -1)))
             }
           >
-            <IconMinus />
+            <IconZoomOut />
           </Button>
         </Tip>
         <span
-          className="min-w-[4.5rem] text-center text-xs text-muted-foreground tabular"
+          className="min-w-[4.25rem] text-center text-xs text-muted-foreground tabular"
           aria-live="polite"
         >
           {zoomLabel(view.span)}
@@ -462,7 +508,7 @@ function Toolbar({
               setView((v) => zoomAround(v, days, zoomStep(v.span, 1)))
             }
           >
-            <IconPlus />
+            <IconZoomIn />
           </Button>
         </Tip>
       </div>
