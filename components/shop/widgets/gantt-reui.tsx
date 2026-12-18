@@ -3,7 +3,14 @@
 import { useMemo, useRef, useState } from "react"
 import { Gantt, type GanttApi } from "@/components/reui/gantt/gantt"
 import type { GanttI18nOverrides } from "@/components/reui/gantt/gantt-i18n"
-import { GanttNav, GanttToolbar } from "@/components/reui/gantt/gantt-nav"
+import {
+  GanttNav,
+  GanttNavNext,
+  GanttNavPrev,
+  GanttNavToday,
+  GanttTitle,
+  GanttToolbar,
+} from "@/components/reui/gantt/gantt-nav"
 import type {
   GanttEvent,
   GanttInteractions,
@@ -84,16 +91,23 @@ function barColor(d: ShopData, o: Operation) {
   return "var(--scheduled)"
 }
 
-function groupsOf(d: ShopData, groupBy: GroupBy) {
-  const ops = Object.values(d.ops)
+function groupsOf(d: ShopData, groupBy: GroupBy, jobIds?: string[]) {
+  // A chat answer about some jobs shows just those, in the order asked.
+  const ops = Object.values(d.ops).filter(
+    (o) => !jobIds || jobIds.includes(o.jobId)
+  )
   if (groupBy === "job")
-    return Object.values(d.jobs)
-      .sort((a, b) => (a.due < b.due ? -1 : a.due > b.due ? 1 : 0))
-      .map((j) => ({
-        id: `job:${j.id}`,
-        title: `Job ${j.id} · ${j.customer}`,
-        ops: ops.filter((o) => o.jobId === j.id),
-      }))
+    return (
+      jobIds
+        ? jobIds.map((id) => d.jobs[id]).filter(Boolean)
+        : Object.values(d.jobs).sort((a, b) =>
+            a.due < b.due ? -1 : a.due > b.due ? 1 : 0
+          )
+    ).map((j) => ({
+      id: `job:${j.id}`,
+      title: `Job ${j.id} · ${j.customer}`,
+      ops: ops.filter((o) => o.jobId === j.id),
+    }))
   const live = ops.filter((o) => o.state !== "done" && o.bookings.length)
   if (groupBy === "workCentre")
     return d.workCentres.map((w) => ({
@@ -111,8 +125,20 @@ function groupsOf(d: ShopData, groupBy: GroupBy) {
   }))
 }
 
-function buildTree(d: ShopData, groupBy: GroupBy) {
-  const groups = groupsOf(d, groupBy).filter((g) => g.ops.length)
+function baselineOf(was: Operation | undefined, s: ISODate, e: ISODate) {
+  if (!was?.bookings.length) return {}
+  const ws = opStart(was)!
+  const we = opEnd(was)!
+  if (ws === s && we === e) return {}
+  return { baselineStart: toDate(ws), baselineEnd: toDate(addDays(we, 1)) }
+}
+
+function buildTree(
+  d: ShopData,
+  groupBy: GroupBy,
+  opts: { jobIds?: string[]; before?: ShopData } = {}
+) {
+  const groups = groupsOf(d, groupBy, opts.jobIds).filter((g) => g.ops.length)
   const resources: GanttResource[] = groups.map((g) => ({
     id: g.id,
     title: g.title,
@@ -146,6 +172,8 @@ function buildTree(d: ShopData, groupBy: GroupBy) {
           dependencies: o.after.filter(
             (x) => ids.has(x) && d.ops[x]?.bookings.length
           ),
+          // A plan preview ghosts where the step sits today behind where it would go.
+          ...baselineOf(opts.before?.ops[o.id], s, e),
         }
       })
   )
@@ -657,18 +685,27 @@ function SettingsMenu({
 export function ReuiGantt({
   data,
   spec,
+  place = "board",
+  readOnly = false,
+  before,
   onCollapse,
 }: {
   data: ShopData
   spec: Extract<WidgetSpec, { type: "gantt" }>
+  place?: "board" | "chat" | "card"
+  /** No dragging, resizing or scheduling (cards, and plan previews). */
+  readOnly?: boolean
+  /** The data before a pending plan: moved steps show where they were. */
+  before?: ShopData
   /** Groups were folded or unfolded (the collapsed ids, for this grouping). */
   onCollapse?: (groupBy: GroupBy, ids: string[]) => void
 }) {
+  const compact = place !== "board"
   const send = useShop((s) => s.send)
   const applyMove = useShop((s) => s.applyMove)
   const { resources, events } = useMemo(
-    () => buildTree(data, spec.groupBy),
-    [data, spec.groupBy]
+    () => buildTree(data, spec.groupBy, { jobIds: spec.jobIds, before }),
+    [data, spec.groupBy, spec.jobIds, before]
   )
   const apiRef = useRef<GanttApi | null>(null)
 
@@ -680,6 +717,13 @@ export function ReuiGantt({
     onCollapse?.(spec.groupBy, ids)
   }
   const groupIds = resources.map((r) => r.id)
+  // In chat the chart is as tall as its rows (≈2.6rem each), within limits.
+  const rowCount = resources.reduce(
+    (n, r) =>
+      n + 1 + (collapsed.includes(r.id) ? 0 : (r.children?.length ?? 0)),
+    0
+  )
+  const chatHeight = Math.min(460, Math.max(240, 130 + rowCount * 42))
   const allCollapsed =
     groupIds.length > 0 && groupIds.every((id) => collapsed.includes(id))
   const [rowCheckboxes, setRowCheckboxes] = useState(
@@ -786,7 +830,8 @@ export function ReuiGantt({
 
   return (
     <div
-      className="w-full overflow-hidden rounded-xl ring-1 ring-foreground/10"
+      className="w-full overflow-hidden rounded-xl bg-card ring-1 ring-foreground/10"
+      style={compact ? { height: chatHeight } : undefined}
       dir={activeLocale.dir}
     >
       <div>
@@ -797,23 +842,25 @@ export function ReuiGantt({
             onEventsChange={() => {}}
             resources={resources}
             defaultScale="month"
-            defaultDate={toDate(TODAY)}
+            defaultDate={toDate(spec.window?.from ?? TODAY)}
             weekStartsOn={1}
             treeHeaderActions={
-              <Button
-                variant="outline"
-                size="xs"
-                className="bg-card"
-                aria-expanded={!allCollapsed}
-                onClick={() => setCollapsed(allCollapsed ? [] : groupIds)}
-              >
-                {allCollapsed ? (
-                  <IconFoldDown data-icon="inline-start" aria-hidden="true" />
-                ) : (
-                  <IconFoldUp data-icon="inline-start" aria-hidden="true" />
-                )}
-                {allCollapsed ? "Expand all" : "Collapse all"}
-              </Button>
+              groupIds.length > 1 ? (
+                <Button
+                  variant="outline"
+                  size="xs"
+                  className="bg-card"
+                  aria-expanded={!allCollapsed}
+                  onClick={() => setCollapsed(allCollapsed ? [] : groupIds)}
+                >
+                  {allCollapsed ? (
+                    <IconFoldDown data-icon="inline-start" aria-hidden="true" />
+                  ) : (
+                    <IconFoldUp data-icon="inline-start" aria-hidden="true" />
+                  )}
+                  {allCollapsed ? "Expand all" : "Collapse all"}
+                </Button>
+              ) : undefined
             }
             collapsedGroups={collapsed}
             onCollapsedGroupsChange={setCollapsed}
@@ -826,7 +873,7 @@ export function ReuiGantt({
             locale={activeLocale.locale}
             i18n={activeLocale.i18n}
             timeZone={activeTimeZone.value}
-            treePanel={{ width: 240 }}
+            treePanel={{ width: compact ? 168 : 240 }}
             rowCheckboxes={rowCheckboxes}
             summaryBars={summaryBars}
             zoomControl={zoomControl}
@@ -838,51 +885,71 @@ export function ReuiGantt({
             displayScheduleHint={displayScheduleHint}
             barLabel={barLabel}
             timelineLines={timelineLines}
-            interactions={interactions}
+            interactions={
+              readOnly
+                ? { drag: false, resize: false, selectSlot: false }
+                : interactions
+            }
             onInteractionsChange={setInteractions}
             canSelectSlot={canSelectSlot}
             onSelectSlot={handleSelectSlot}
-            className="h-[560px] w-full"
+            className={
+              compact
+                ? "h-full w-full"
+                : // Fills the screen below the app bar and the widget header.
+                  "h-[calc(100dvh-11rem)] min-h-[420px] w-full"
+            }
           >
             {/* one bordered header row, same look as the plain GanttNav:
                 the row owns the border and end padding so the toolbar never
                 sits glued to the edge */}
-            <div className="flex flex-wrap items-center gap-2 border-b pe-3">
-              <GanttNav className="min-w-0 flex-1 border-b-0" />
-              <GanttToolbar>
-                <SettingsMenu
-                  rowCheckboxes={rowCheckboxes}
-                  onRowCheckboxesChange={setRowCheckboxes}
-                  summaryBars={summaryBars}
-                  onSummaryBarsChange={setSummaryBars}
-                  zoomControl={zoomControl}
-                  onZoomControlChange={setZoomControl}
-                  offscreenIndicators={offscreenIndicators}
-                  onOffscreenIndicatorsChange={setOffscreenIndicators}
-                  infiniteScroll={infiniteScroll}
-                  onInfiniteScrollChange={setInfiniteScroll}
-                  nowIndicator={nowIndicator}
-                  onNowIndicatorChange={setNowIndicator}
-                  offDays={offDays}
-                  onOffDaysChange={setOffDays}
-                  dragCreate={dragCreate}
-                  onDragCreateChange={setDragCreate}
-                  displayScheduleHint={displayScheduleHint}
-                  onDisplayScheduleHintChange={setDisplayScheduleHint}
-                  barLabel={barLabel}
-                  onBarLabelChange={setBarLabel}
-                  timelineLines={timelineLines}
-                  onTimelineLinesChange={setTimelineLines}
-                  interactions={interactions}
-                  onInteractionsChange={setInteractions}
-                  localeId={localeId}
-                  onLocaleChange={setLocaleId}
-                  timeZoneId={timeZoneId}
-                  onTimeZoneChange={setTimeZoneId}
-                  onReset={resetSettings}
-                />
-              </GanttToolbar>
-            </div>
+            {compact ? (
+              // In chat: just where you are and how to move - title, then ‹ Today ›.
+              <GanttNav className="flex-nowrap gap-1 py-1.5 ps-4 pe-2">
+                <GanttTitle className="min-w-0 truncate text-sm" />
+                <div className="grow" />
+                <GanttNavPrev />
+                <GanttNavToday />
+                <GanttNavNext />
+              </GanttNav>
+            ) : (
+              <div className="flex flex-wrap items-center gap-2 border-b pe-3">
+                <GanttNav className="min-w-0 flex-1 border-b-0" />
+                <GanttToolbar>
+                  <SettingsMenu
+                    rowCheckboxes={rowCheckboxes}
+                    onRowCheckboxesChange={setRowCheckboxes}
+                    summaryBars={summaryBars}
+                    onSummaryBarsChange={setSummaryBars}
+                    zoomControl={zoomControl}
+                    onZoomControlChange={setZoomControl}
+                    offscreenIndicators={offscreenIndicators}
+                    onOffscreenIndicatorsChange={setOffscreenIndicators}
+                    infiniteScroll={infiniteScroll}
+                    onInfiniteScrollChange={setInfiniteScroll}
+                    nowIndicator={nowIndicator}
+                    onNowIndicatorChange={setNowIndicator}
+                    offDays={offDays}
+                    onOffDaysChange={setOffDays}
+                    dragCreate={dragCreate}
+                    onDragCreateChange={setDragCreate}
+                    displayScheduleHint={displayScheduleHint}
+                    onDisplayScheduleHintChange={setDisplayScheduleHint}
+                    barLabel={barLabel}
+                    onBarLabelChange={setBarLabel}
+                    timelineLines={timelineLines}
+                    onTimelineLinesChange={setTimelineLines}
+                    interactions={interactions}
+                    onInteractionsChange={setInteractions}
+                    localeId={localeId}
+                    onLocaleChange={setLocaleId}
+                    timeZoneId={timeZoneId}
+                    onTimeZoneChange={setTimeZoneId}
+                    onReset={resetSettings}
+                  />
+                </GanttToolbar>
+              </div>
+            )}
             <GanttView />
           </Gantt>
         </div>
