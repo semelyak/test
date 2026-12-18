@@ -56,7 +56,10 @@ export function PlanCard({ planId }: { planId: string }) {
       <p className="font-heading text-[15px] leading-5 font-medium tracking-tight text-pretty">
         {plan.title}
       </p>
-      {head && <p className="mt-1 text-[13px] text-muted-foreground">{head}</p>}
+      {/* Skip the subtitle when the title already says it. */}
+      {head && !plan.title.startsWith(head) && (
+        <p className="mt-1 text-[13px] text-muted-foreground">{head}</p>
+      )}
       <ul className="mt-3 flex flex-col divide-y divide-foreground/[0.06] text-sm">
         {lines.map((l) => {
           const [what, change] = l.split(": ")

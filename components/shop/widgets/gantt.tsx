@@ -2,12 +2,12 @@
 
 import {
   IconAlertTriangle,
-  IconArrowsShuffle,
   IconCalendarEvent,
   IconChevronDown,
   IconChevronLeft,
   IconChevronRight,
   IconGripVertical,
+  IconInfoCircle,
   IconPackage,
   IconPlayerPauseFilled,
   IconZoomIn,
@@ -39,7 +39,6 @@ import {
   fmtDayNc,
   FIRM_UNTIL,
   isWeekend,
-  startOfWeek,
   TODAY,
   workingDaysBetween,
   type ISODate,
@@ -76,15 +75,21 @@ import { GanttPreview, type PreviewState } from "./gantt-preview"
 
 const LANE = 24 // px per bar lane
 const BAR = 20
-const LABEL_COL = 150
+const LABEL_COL = 120
 const MAX_ROWS = 10
-/** Named time scales for the segmented control (in working days on screen). */
-const SCALES = [
-  { label: "Week", span: 5 },
-  { label: "2 weeks", span: 10 },
-  { label: "Month", span: 20 },
-  { label: "Quarter", span: 65 },
+/**
+ * Column widths for the segmented control (px per working day). The period follows:
+ * as many days show as fit, so bars and their names never get squeezed.
+ */
+const WIDTHS = [
+  { key: "overview", label: "Overview", w: 24 },
+  { key: "narrow", label: "Narrow", w: 48 },
+  { key: "medium", label: "Medium", w: 80 },
+  { key: "wide", label: "Wide", w: 120 },
 ] as const
+type Density = (typeof WIDTHS)[number]["key"]
+const spanFor = (width: number, w: number) =>
+  Math.max(3, Math.min(130, Math.floor(width / w)))
 
 type DragState =
   | {
@@ -125,9 +130,6 @@ function workdayDiff(a: ISODate, b: ISODate) {
     ? workingDaysBetween(a, addDays(b, -1)).length
     : -workingDaysBetween(b, addDays(a, -1)).length
 }
-
-/** Rough text width of a 12 px label; good enough to decide where a label fits. */
-const textW = (s: string) => s.length * 6.3 + 8
 
 /** Sort rows into a saved order; rows the order doesn't know yet keep their natural place at the end. */
 function applyOrder<T extends { id: string }>(rows: T[], order?: string[]) {
@@ -196,12 +198,20 @@ export function Gantt({
   const [timeline, setTimeline] = useState<HTMLDivElement | null>(null)
   const uid = useId().replace(/:/g, "")
 
-  const days = viewWindow(data, view) // what is on screen
+  // A chosen column width decides how many days are on screen (and keeps doing so as
+  // the pane resizes). A custom zoom (⌘-scroll, +/−, a picked period) uses view.span.
+  // Fixed-window previews (chat) keep their window.
+  const [density, setDensity] = useState<Density | null>(
+    spec.window ? null : "medium"
+  )
+  const densityW = density ? WIDTHS.find((d) => d.key === density)!.w : 0
+  const span = densityW && width > 0 ? spanFor(width, densityW) : view.span
+  const days = viewWindow(data, { start: view.start, span }) // what is on screen
   const col = width / Math.max(1, days.length)
   // One working day of buffer either side, so content can slide in while panning.
   const ext = viewWindow(data, {
     start: addWorkingDays(view.start, -1),
-    span: view.span + 2,
+    span: span + 2,
   })
   const shift = Math.max(0, ext.indexOf(view.start)) * col + frac
   const n = ext.length
@@ -228,10 +238,30 @@ export function Gantt({
     return i === -1 ? n : i
   }
 
-  const live = useRef({ days, col, ext, shift })
+  const live = useRef({ days, col, ext, shift, span })
   useEffect(() => {
-    live.current = { days, col, ext, shift }
+    live.current = { days, col, ext, shift, span }
   })
+  /** A custom zoom step leaves the named widths. */
+  const zoomBy = (dir: 1 | -1, around: ISODate[] = live.current.days) => {
+    const from = live.current.span
+    setDensity(null)
+    setView((v) =>
+      zoomAround({ ...v, span: from }, around, zoomStep(from, dir))
+    )
+  }
+  const pickWidth = (d: Density) => {
+    const w = WIDTHS.find((x) => x.key === d)!.w
+    setDensity(d)
+    if (width > 0)
+      setView((v) =>
+        zoomAround(
+          { ...v, span: live.current.span },
+          live.current.days,
+          spanFor(width, w)
+        )
+      )
+  }
 
   /** Move by pixels; whole columns roll into the start day, the rest stays as offset. */
   const panPx = (px: number) =>
@@ -280,7 +310,7 @@ export function Gantt({
     anim.current = requestAnimationFrame(tick)
   }
   const step = (dir: 1 | -1, page = true) =>
-    glide(dir * (page ? view.span : 1) * col)
+    glide(dir * (page ? span : 1) * col)
   const goToday = () => {
     const target = toToday(view).start
     const d = workdayDiff(view.start, target)
@@ -312,9 +342,16 @@ export function Gantt({
         if (Math.abs(zoomAcc) > 60) {
           const dir = zoomAcc < 0 ? 1 : -1
           zoomAcc = 0
-          setView((v) =>
-            zoomAround(v, live.current.days, zoomStep(v.span, dir))
-          )
+          const from = live.current.span
+          setDensity(null)
+          setPos((p) => ({
+            view: zoomAround(
+              { ...p.view, span: from },
+              live.current.days,
+              zoomStep(from, dir)
+            ),
+            frac: 0,
+          }))
         }
         return
       }
@@ -898,9 +935,9 @@ export function Gantt({
       e.preventDefault()
       step(k === "ArrowLeft" ? -1 : 1, e.shiftKey)
     } else if (k === "+" || k === "=") {
-      setView((v) => zoomAround(v, days, zoomStep(v.span, 1)))
+      zoomBy(1, days)
     } else if (k === "-" || k === "_") {
-      setView((v) => zoomAround(v, days, zoomStep(v.span, -1)))
+      zoomBy(-1, days)
     } else if (k === "t" || k === "T") {
       goToday()
     }
@@ -926,14 +963,23 @@ export function Gantt({
         } as React.CSSProperties
       }
     >
-      <Toolbar
-        view={view}
-        days={days}
-        setView={setView}
-        place={place}
-        onStep={(dir) => step(dir)}
-        onToday={goToday}
-      />
+      {/* A fixed-window preview in chat is a picture of the change, not a tool. */}
+      {!(place !== "board" && spec.window) && (
+        <Toolbar
+          view={{ ...view, span }}
+          days={days}
+          setView={(next) => {
+            setDensity(null)
+            setView(next)
+          }}
+          density={density}
+          onWidth={pickWidth}
+          onZoom={(dir) => zoomBy(dir)}
+          place={place}
+          onStep={(dir) => step(dir)}
+          onToday={goToday}
+        />
+      )}
 
       <div
         ref={setTimeline}
@@ -1066,7 +1112,7 @@ export function Gantt({
         {announce}
       </span>
 
-      <Legend flags={flags} draggable={draggable} />
+      {place === "board" && <Legend flags={flags} draggable={draggable} />}
     </div>
   )
 }
@@ -1086,6 +1132,9 @@ function Toolbar({
   view,
   days,
   setView,
+  density,
+  onWidth,
+  onZoom,
   place,
   onStep,
   onToday,
@@ -1093,6 +1142,9 @@ function Toolbar({
   view: View
   days: ISODate[]
   setView: React.Dispatch<React.SetStateAction<View>>
+  density: Density | null
+  onWidth: (d: Density) => void
+  onZoom: (dir: 1 | -1) => void
   place: Place
   onStep: (dir: 1 | -1) => void
   onToday: () => void
@@ -1148,40 +1200,37 @@ function Toolbar({
 
       <span className="flex-1" />
 
-      {/* Zoom. Wide: named scales as a segmented control; narrow: zoom icons.
-          ⌘-scroll and the +/− keys also step through the in-between levels. */}
-      {!SCALES.some((z) => z.span === view.span) && (
+      {/* Column width. Wide toolbar: named widths; narrow: zoom icons.
+          ⌘-scroll and the +/− keys still step through finer zoom levels. */}
+      {!density && (
         <span className="hidden text-xs text-muted-foreground tabular @[560px]/gtb:inline">
-          {zoomLabel(view.span)}
+          Custom · {zoomLabel(view.span)}
         </span>
       )}
       <div
         role="radiogroup"
-        aria-label="Time scale"
+        aria-label="Column width"
         className="hidden items-center rounded-full bg-foreground/[0.05] p-0.5 @[560px]/gtb:flex"
       >
-        {SCALES.map((z) => {
-          const on = view.span === z.span
+        {WIDTHS.map((d) => {
+          const on = density === d.key
           return (
-            <button
-              key={z.span}
-              type="button"
-              role="radio"
-              aria-checked={on}
-              onClick={() =>
-                // Named scales start at the Monday of what you're looking at,
-                // so "Quarter" means this week onwards, not half in the past.
-                setView((v) => ({ start: startOfWeek(v.start), span: z.span }))
-              }
-              className={cn(
-                "h-7 rounded-full px-3 text-xs font-medium transition-[background-color,color,box-shadow] duration-150 ease-out",
-                on
-                  ? "bg-card text-foreground shadow-[0_1px_2px_rgb(0_0_0/0.08)] dark:bg-muted"
-                  : "text-muted-foreground hover:text-foreground"
-              )}
-            >
-              {z.label}
-            </button>
+            <Tip key={d.key} tip={`${d.w} px per day`}>
+              <button
+                type="button"
+                role="radio"
+                aria-checked={on}
+                onClick={() => onWidth(d.key)}
+                className={cn(
+                  "h-7 rounded-full px-3 text-xs font-medium transition-[background-color,color,box-shadow] duration-150 ease-out",
+                  on
+                    ? "bg-card text-foreground shadow-[0_1px_2px_rgb(0_0_0/0.08)] dark:bg-muted"
+                    : "text-muted-foreground hover:text-foreground"
+                )}
+              >
+                {d.label}
+              </button>
+            </Tip>
           )
         })}
       </div>
@@ -1192,9 +1241,7 @@ function Toolbar({
             size="icon-sm"
             aria-label="Zoom out"
             disabled={!canOut}
-            onClick={() =>
-              setView((v) => zoomAround(v, days, zoomStep(v.span, -1)))
-            }
+            onClick={() => onZoom(-1)}
           >
             <IconZoomOut />
           </Button>
@@ -1211,9 +1258,7 @@ function Toolbar({
             size="icon-sm"
             aria-label="Zoom in"
             disabled={!canIn}
-            onClick={() =>
-              setView((v) => zoomAround(v, days, zoomStep(v.span, 1)))
-            }
+            onClick={() => onZoom(1)}
           >
             <IconZoomIn />
           </Button>
@@ -1467,6 +1512,8 @@ function GanttRowView({
   const markersBelow = row.markers.length > 0
   const v0 = visible[0]
   const v1 = visible[visible.length - 1]
+  // Red is spent only when this job is actually late; otherwise its due date is a quiet tick.
+  const rowLate = row.bars.some((b) => b.state.late)
   const dueOut =
     row.due && (row.due < v0 ? "before" : row.due > v1 ? "after" : undefined)
   // The bottom line is reserved whenever there could be something on it, so the row
@@ -1549,7 +1596,8 @@ function GanttRowView({
               <span className="block font-medium group-hover/label:underline">
                 Job {row.id}
               </span>
-              <span className="block truncate text-xs leading-4 text-muted-foreground transition-colors group-hover/row:text-foreground/70">
+              {/* Secondary: the customer surfaces for the row in hand. */}
+              <span className="block truncate text-xs leading-4 text-muted-foreground opacity-0 transition-opacity duration-150 group-focus-within/row:opacity-100 group-hover/row:opacity-100">
                 {data.jobs[row.id].customer}
               </span>
             </>
@@ -1608,7 +1656,10 @@ function GanttRowView({
               <TooltipTrigger
                 render={
                   <div
-                    className="absolute inset-y-0 z-10 w-0.5 rounded-full bg-bad/80"
+                    className={cn(
+                      "absolute inset-y-0 z-10 rounded-full",
+                      rowLate ? "w-0.5 bg-bad/80" : "w-px bg-foreground/20"
+                    )}
                     style={{
                       left:
                         (idx(row.due) + (days.includes(row.due) ? 1 : 0)) *
@@ -1685,8 +1736,11 @@ function GanttRowView({
                         strokeWidth={ooo ? 1.5 : 1}
                         strokeLinejoin="round"
                         strokeDasharray={ooo ? "3 2" : undefined}
+                        // Ordinary links appear for the row in hand; a broken order always shows.
                         className={
-                          ooo ? "stroke-bad" : "stroke-muted-foreground/60"
+                          ooo
+                            ? "stroke-bad"
+                            : "stroke-muted-foreground/60 opacity-0 transition-opacity duration-150 group-focus-within/row:opacity-100 group-hover/row:opacity-100"
                         }
                         markerEnd={`url(#${ooo ? "arr-bad" : "arr"}-${uid})`}
                       />
@@ -1723,8 +1777,9 @@ function GanttRowView({
             const st = b.state
             const iconsW =
               (st.late ? 14 : 0) + (st.ooo ? 14 : 0) + (st.hold ? 14 : 0)
-            const tw = textW(b.label)
-            const inside = g.w >= tw + iconsW + 6
+            // The name always lives in the bar, cut with an ellipsis when short; the
+            // tooltip carries the full name. Only slivers too thin for text stay bare.
+            const inside = g.w >= iconsW + 28
             const clipL = b.start < days[0]
             const clipR = b.end > days[n - 1]
             return (
@@ -1775,19 +1830,15 @@ function GanttRowView({
                           aria-hidden
                         />
                       )}
-                      {st.ooo && (
-                        <IconArrowsShuffle
-                          className="size-3 shrink-0"
-                          aria-hidden
-                        />
-                      )}
                       {st.hold && (
                         <IconPlayerPauseFilled
                           className="size-3 shrink-0"
                           aria-hidden
                         />
                       )}
-                      {inside && <span className="truncate">{b.label}</span>}
+                      {inside && (
+                        <span className="min-w-0 truncate">{b.label}</span>
+                      )}
                     </button>
                   }
                 />
@@ -1893,36 +1944,6 @@ function GanttRowView({
             )
           })}
 
-          {/* Outside labels: on the side with room, on a halo so lines pass behind them */}
-          {row.bars.map((b) => {
-            if (b.end < days[0] || b.start > days[n - 1]) return null
-            const g = geo(b)
-            const st = b.state
-            const iconsW =
-              (st.late ? 14 : 0) + (st.ooo ? 14 : 0) + (st.hold ? 14 : 0)
-            const tw = textW(b.label)
-            if (g.w >= tw + iconsW + 6) return null
-            const roomR = width - (g.x + g.w) - 4
-            const roomL = g.x - 4
-            const right = roomR >= tw || (roomL < tw && roomR >= roomL)
-            return (
-              <span
-                key={`${b.op.id}-l`}
-                className="pointer-events-none absolute z-30 truncate rounded px-1 text-xs leading-5 whitespace-nowrap text-foreground/85"
-                style={{
-                  top: g.y,
-                  background:
-                    "color-mix(in oklch, var(--gantt-bg) 92%, transparent)",
-                  ...(right
-                    ? { left: g.x + g.w + 3, maxWidth: Math.max(0, roomR) }
-                    : { right: width - g.x + 3, maxWidth: Math.max(0, roomL) }),
-                }}
-              >
-                {b.label}
-              </span>
-            )
-          })}
-
           {/* Material markers, on their own line under the bars */}
           {row.markers.map((m) => {
             const i = idx(m.day)
@@ -1992,7 +2013,8 @@ function GanttRowView({
         {dueOut && (
           <span
             className={cn(
-              "absolute z-30 rounded px-1 text-xs whitespace-nowrap text-bad",
+              "absolute z-30 rounded px-1 text-xs whitespace-nowrap",
+              rowLate ? "text-bad" : "text-muted-foreground",
               dueOut === "after" ? "right-0" : "left-0"
             )}
             style={{ top: lanesH + 1, background: "var(--gantt-bg)" }}
@@ -2023,8 +2045,31 @@ function Legend({
     </span>
   )
   const dot = "inline-block size-2.5 rounded-full"
+  // Needed once, then it's noise: the legend folds behind a quiet toggle.
+  const [open, setOpen] = useState(false)
+  if (!open)
+    return (
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        aria-expanded={false}
+        className="flex items-center gap-1 self-start rounded text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
+      >
+        <IconInfoCircle className="size-3.5" aria-hidden />
+        Legend
+      </button>
+    )
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
+      <button
+        type="button"
+        onClick={() => setOpen(false)}
+        aria-expanded
+        className="flex items-center gap-1 rounded text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+      >
+        <IconInfoCircle className="size-3.5" aria-hidden />
+        Legend
+      </button>
       {item(<span className={cn(dot, "bg-scheduled")} />, "scheduled")}
       {item(
         <span className={cn(dot, "bg-warning pattern-stripes")} />,
@@ -2045,7 +2090,7 @@ function Legend({
         item(<span className={cn(dot, "bg-foreground")} />, "material arrives")}
       {flags.ooo &&
         item(
-          <IconArrowsShuffle className="size-3 text-bad" />,
+          <span className="inline-block h-2.5 w-4 rounded-sm bg-scheduled shadow-[inset_3px_0_0_var(--bad)]" />,
           "out of order: starts before a step it waits for ends"
         )}
       {flags.tentative &&

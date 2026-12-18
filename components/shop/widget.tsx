@@ -17,8 +17,7 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu"
-import { useNow } from "@/hooks/use-now"
-import { fmtRange, RANGE_LABEL, timeAgo, type RangeKey } from "@/lib/dates"
+import { fmtRange, RANGE_LABEL, type RangeKey } from "@/lib/dates"
 import { applyChanges, loadRows, viewDays } from "@/lib/shop"
 import { useShop } from "@/lib/store"
 import type { BoardTile, GroupBy, WidgetSpec } from "@/lib/types"
@@ -87,7 +86,6 @@ export function Widget({
   tile?: BoardTile
   overlayPlanId?: string
 }) {
-  const now = useNow()
   const base = useShop((s) => s.data)
   const plan = useShop((s) =>
     overlayPlanId ? s.plans[overlayPlanId] : undefined
@@ -202,9 +200,6 @@ export function Widget({
       place={place}
       // The Gantt is tall: keep its title and date controls in reach while scrolling.
       stickyHead={spec.type === "gantt" && place === "board"}
-      meta={
-        tile ? `Updated ${timeAgo((now - tile.updatedAt) / 60_000)}` : undefined
-      }
     >
       {body}
     </WidgetFrame>

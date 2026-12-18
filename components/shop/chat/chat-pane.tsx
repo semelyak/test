@@ -4,6 +4,7 @@ import {
   IconEraser,
   IconMessagePlus,
   IconMessages,
+  IconChevronDown,
   IconClick,
   IconMicrophone,
   IconArrowUp,
@@ -16,6 +17,7 @@ import {
   IconVolumeOff,
 } from "@tabler/icons-react"
 import { useState } from "react"
+import type * as React from "react"
 
 import { Bubble, BubbleContent } from "@/components/ui/bubble"
 import { Button } from "@/components/ui/button"
@@ -387,19 +389,76 @@ function MessageView({
             <Skeleton className="h-28 rounded-xl" />
           </>
         ) : (
-          m.parts.map((p, i) => (
-            <PartView
-              key={i}
-              part={p}
-              chatId={chatId}
-              msgId={m.id}
-              liveForms={liveForms}
-              runAction={runAction}
-            />
-          ))
+          groupImpact(m.parts).map((p, i) =>
+            Array.isArray(p) ? (
+              <ImpactViews key={i}>
+                {p.map((w, j) => (
+                  <PartView
+                    key={j}
+                    part={w}
+                    chatId={chatId}
+                    msgId={m.id}
+                    liveForms={liveForms}
+                    runAction={runAction}
+                  />
+                ))}
+              </ImpactViews>
+            ) : (
+              <PartView
+                key={i}
+                part={p}
+                chatId={chatId}
+                msgId={m.id}
+                liveForms={liveForms}
+                runAction={runAction}
+              />
+            )
+          )
         )}
       </MessageContent>
     </Message>
+  )
+}
+
+/**
+ * In an answer that proposes a plan, the supporting views (Gantt and load "with this
+ * change") fold into one "Show impact" block, so the answer reads sentence → plan →
+ * decision. Other answers keep their widgets inline.
+ */
+function groupImpact(parts: Part[]): (Part | Part[])[] {
+  if (!parts.some((p) => p.kind === "plan")) return parts
+  const out: (Part | Part[])[] = []
+  let group: Part[] | null = null
+  for (const p of parts) {
+    if (p.kind === "widget" && p.overlayPlanId) {
+      if (!group) out.push((group = []))
+      group.push(p)
+    } else out.push(p)
+  }
+  return out
+}
+
+function ImpactViews({ children }: { children: React.ReactNode }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <div className="flex flex-col gap-3">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        className="flex items-center gap-1.5 self-start rounded-md text-[13px] text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
+      >
+        <IconChevronDown
+          aria-hidden
+          className={cn(
+            "size-3.5 transition-transform duration-200 ease-out",
+            open && "rotate-180"
+          )}
+        />
+        {open ? "Hide impact" : "Show impact on the schedule and load"}
+      </button>
+      {open && children}
+    </div>
   )
 }
 

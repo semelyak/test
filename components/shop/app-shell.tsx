@@ -11,6 +11,7 @@ import {
   ResizablePanelGroup,
 } from "@/components/ui/resizable"
 import { Toaster } from "@/components/ui/sonner"
+import { Tabs } from "@/components/ui/tabs"
 import {
   Tooltip,
   TooltipContent,
@@ -20,11 +21,11 @@ import {
 import { useMediaQuery } from "@/hooks/use-media-query"
 import { TODAY } from "@/lib/dates"
 import { ERP_NAME } from "@/lib/seed"
-import { useShop } from "@/lib/store"
+import { useShop, type Tab } from "@/lib/store"
 import { ChatPane } from "./chat/chat-pane"
 import { CommandPalette } from "./command-palette"
 import { ThemeSwitcher } from "./theme-switcher"
-import { WorkPane } from "./work-pane"
+import { WorkPane, WorkTabs } from "./work-pane"
 
 /** Chat width limits: wide enough for its header and cards, never crowding out the work pane. */
 const CHAT_MIN_PX = 360
@@ -37,6 +38,8 @@ const CHAT_SHEET =
 
 export function AppShell() {
   const wide = useMediaQuery("(min-width: 1024px)")
+  const tab = useShop((s) => s.tab)
+  const setTab = useShop((s) => s.setTab)
   const layout = useDefaultLayout({
     id: "shop-assistant-split",
     storage: typeof window === "undefined" ? undefined : localStorage,
@@ -44,7 +47,13 @@ export function AppShell() {
 
   return (
     <TooltipProvider delay={200}>
-      <div className="flex h-dvh flex-col overflow-hidden">
+      {/* One Tabs root for the whole app: the list sits in the top bar, the
+          panels in the work pane, and they stay linked for assistive tech. */}
+      <Tabs
+        value={tab}
+        onValueChange={(v) => setTab(v as Tab)}
+        className="flex h-dvh flex-col gap-0 overflow-hidden"
+      >
         <Header />
         {wide ? (
           <ResizablePanelGroup
@@ -94,7 +103,7 @@ export function AppShell() {
             </section>
           </main>
         )}
-      </div>
+      </Tabs>
       <CommandPalette />
       <Toaster position="top-right" offset={{ top: 64, right: 16 }} />
     </TooltipProvider>
@@ -104,29 +113,39 @@ export function AppShell() {
 function Header() {
   const { setPaletteOpen, recheckErp } = useShop.getState()
   return (
-    <header className="flex items-center gap-3 px-4 pt-3 pb-2">
-      <div className="flex size-8 shrink-0 items-center justify-center rounded-[10px] bg-primary text-primary-foreground">
-        <IconSparkles className="size-4" />
-      </div>
-      <div className="min-w-0 flex-1">
-        <h1 className="font-heading text-[15px] leading-5 font-semibold tracking-tight">
+    <header className="@container/top flex h-16 shrink-0 items-center gap-3 px-4">
+      {/* Brand, live status as a dot (details on hover), then the tabs: one bar, not two. */}
+      <div className="mr-5 flex shrink-0 items-center gap-2.5">
+        <div className="flex size-8 shrink-0 items-center justify-center rounded-[10px] bg-primary text-primary-foreground">
+          <IconSparkles className="size-4" />
+        </div>
+        <h1 className="hidden font-heading text-[15px] leading-5 font-semibold tracking-tight @[720px]/top:block">
           Shop Assistant
         </h1>
-        <p className="flex items-center gap-1.5 truncate text-xs text-muted-foreground">
-          <span className="relative flex size-1.5 shrink-0" aria-hidden>
-            <span className="absolute inline-flex size-full animate-ping rounded-full bg-ok opacity-50 motion-reduce:animate-none" />
-            <span className="relative inline-flex size-1.5 rounded-full bg-ok" />
-          </span>
-          <span className="truncate">
-            Live on {ERP_NAME} · {TODAY}
-          </span>
-        </p>
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <span
+                className="relative flex size-1.5 shrink-0"
+                aria-label={`Live on ${ERP_NAME}, data as of ${TODAY}`}
+                role="img"
+              >
+                <span className="relative inline-flex size-1.5 rounded-full bg-ok" />
+              </span>
+            }
+          />
+          <TooltipContent>
+            Live on {ERP_NAME} · data as of {TODAY}
+          </TooltipContent>
+        </Tooltip>
       </div>
+      <WorkTabs />
+      <span className="flex-1" />
       <button
         type="button"
         aria-label="⌘K command menu"
         onClick={() => setPaletteOpen(true)}
-        className="group hidden h-8 w-60 items-center gap-2 rounded-full bg-card px-3 text-sm text-muted-foreground shadow-[0_1px_2px_rgb(0_0_0/0.05)] ring-1 ring-foreground/5 transition-colors hover:text-foreground sm:flex dark:bg-muted/50"
+        className="group hidden h-8 w-56 items-center gap-2 rounded-full bg-card px-3 text-sm text-muted-foreground shadow-[0_1px_2px_rgb(0_0_0/0.05)] ring-1 ring-foreground/5 transition-colors hover:text-foreground sm:flex dark:bg-muted/50"
       >
         <IconSearch className="size-4" />
         <span className="flex-1 text-left">Ask or jump to…</span>

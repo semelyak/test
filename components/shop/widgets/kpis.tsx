@@ -69,15 +69,16 @@ export function KpiTiles({
             )}
           >
             <span className="flex items-center gap-1.5 text-[13px] text-muted-foreground">
-              <span
-                aria-hidden
-                className={cn(
-                  "size-1.5 rounded-full",
-                  !on && "bg-muted-foreground/30",
-                  on && t.tone === "bad" && "bg-bad",
-                  on && t.tone === "warning" && "bg-warning"
-                )}
-              />
+              {/* A dot only when the number needs a look. */}
+              {on && (
+                <span
+                  aria-hidden
+                  className={cn(
+                    "size-1.5 rounded-full",
+                    t.tone === "bad" ? "bg-bad" : "bg-warning"
+                  )}
+                />
+              )}
               {t.label}
             </span>
             <span
