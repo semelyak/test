@@ -1,6 +1,6 @@
 "use client"
 
-import { useMemo, useRef, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { Gantt, type GanttApi } from "@/components/reui/gantt/gantt"
 import type { GanttI18nOverrides } from "@/components/reui/gantt/gantt-i18n"
 import {
@@ -555,6 +555,45 @@ export function ReuiGantt({
   const chatHeight = Math.min(460, Math.max(240, 130 + rowCount * 42))
   const allCollapsed =
     groupIds.length > 0 && groupIds.every((id) => collapsed.includes(id))
+
+  // The chat points at a step: select its bar (opening its group if folded);
+  // a click also jumps to its date and brings the Gantt into view.
+  const rootRef = useRef<HTMLDivElement>(null)
+  const live = useRef({ events, resources, collapsed })
+  useEffect(() => {
+    live.current = { events, resources, collapsed }
+  })
+  useEffect(() => {
+    if (place !== "board") return
+    return useShop.subscribe((st, prev) => {
+      if (st.focusOp === prev.focusOp) return
+      const api = apiRef.current
+      if (!api) return
+      const f = st.focusOp
+      if (!f) return api.clearSelection()
+      const { events, resources, collapsed } = live.current
+      const ev = events.find((e) => e.id === f.opId)
+      if (!ev) return
+      const group = resources.find((r) =>
+        r.children?.some((c) => c.id === f.opId)
+      )
+      if (group && collapsed.includes(group.id))
+        setFolds((fo) => ({
+          ...fo,
+          [spec.groupBy]: collapsed.filter((id) => id !== group.id),
+        }))
+      if (f.reveal) {
+        api.goTo(ev.start)
+        rootRef.current?.scrollIntoView({ behavior: "smooth", block: "center" })
+      }
+      requestAnimationFrame(() => {
+        const occ = api
+          .getOccurrences()
+          .find((o) => String(o.eventId) === f.opId)
+        if (occ) api.selectEvent(occ.key)
+      })
+    })
+  }, [place, spec.groupBy])
   // View options live on the tile and are changed from the block's ⋯ menu.
   const view = { ...GANTT_VIEW_DEFAULTS, ...spec.view }
   const activeLocale =
@@ -614,6 +653,7 @@ export function ReuiGantt({
   return (
     <div
       // Native look: every inner rule uses our hairline tone, not ReUI's border grey.
+      ref={rootRef}
       className="w-full overflow-hidden rounded-xl bg-card ring-1 ring-foreground/10 [&_*]:border-foreground/[0.07]"
       style={compact ? { height: chatHeight } : undefined}
       dir={activeLocale.dir}
@@ -677,6 +717,24 @@ export function ReuiGantt({
                 </label>
               )
             }
+            renderNoResources={() => (
+              <p className="px-4 py-8 text-sm text-muted-foreground">
+                {query.trim() ? (
+                  <>
+                    Nothing matches “{query.trim()}”.{" "}
+                    <button
+                      type="button"
+                      className="text-foreground underline underline-offset-2"
+                      onClick={() => setQuery("")}
+                    >
+                      Clear the filter
+                    </button>
+                  </>
+                ) : (
+                  "Nothing scheduled to show."
+                )}
+              </p>
+            )}
             collapsedGroups={collapsed}
             onCollapsedGroupsChange={setCollapsed}
             onEventUpdate={onEventUpdate}

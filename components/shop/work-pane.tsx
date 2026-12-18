@@ -31,7 +31,7 @@ export function WorkTabs() {
   const label =
     "@max-[640px]/top:sr-only @max-[640px]/top:in-data-active:not-sr-only"
   return (
-    <TabsList className="h-9 min-w-0 shrink gap-1 bg-transparent p-0 dark:bg-transparent">
+    <TabsList className="h-9 min-w-0 shrink [scrollbar-width:none] justify-start gap-1 overflow-x-auto bg-transparent p-0 dark:bg-transparent">
       <TabsTrigger value="board" className={trigger}>
         <IconLayoutGrid className={icon} />
         <span className={label}>Board</span>
@@ -63,7 +63,7 @@ export function WorkPane() {
     // No padding on the scroller itself: sticky headers pin to its padding edge, and
     // anything in that strip would show above them. The breathing room lives in the panels.
     // Generous side margins: the page reads as a document, not a dashboard edge-to-edge.
-    <div className="min-h-0 flex-1 overflow-y-auto px-8 lg:px-16 2xl:px-24">
+    <div className="min-h-0 flex-1 overflow-y-auto px-5 sm:px-8 lg:px-16 2xl:px-24">
       <TabsContent value="board" className="m-0 pt-3">
         <Board />
       </TabsContent>
@@ -111,7 +111,7 @@ function Board() {
           It rides the bottom of the work pane and stays clear of the content's end. */}
       {/* Bottom left, in the page's wide side margin: never over content. Only the
           plus shows; the label slides out on hover or keyboard focus. */}
-      <div className="pointer-events-none sticky bottom-5 z-40 -ms-6 flex justify-start pb-5 lg:-ms-[52px] 2xl:-ms-[72px]">
+      <div className="pointer-events-none sticky bottom-5 z-40 hidden justify-start pb-5 lg:-ms-[52px] lg:flex 2xl:-ms-[72px]">
         <Tooltip>
           <TooltipTrigger
             render={

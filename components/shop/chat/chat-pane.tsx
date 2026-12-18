@@ -8,6 +8,7 @@ import {
   IconThumbDown,
   IconThumbUp,
   IconEdit,
+  IconLayoutSidebarRightCollapse,
   IconChevronDown,
   IconClick,
   IconMicrophone,
@@ -198,6 +199,23 @@ function ChatHeader() {
           }
         />
         <TooltipContent>Start a new chat</TooltipContent>
+      </Tooltip>
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Hide chat"
+              aria-keyshortcuts="Meta+J"
+              onClick={() => useShop.getState().setChatOpen(false)}
+              className="text-muted-foreground"
+            >
+              <IconLayoutSidebarRightCollapse />
+            </Button>
+          }
+        />
+        <TooltipContent>Hide chat · ⌘J</TooltipContent>
       </Tooltip>
     </div>
   )

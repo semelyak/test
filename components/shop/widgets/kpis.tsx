@@ -67,7 +67,8 @@ export function KpiTiles({
             className={cn(
               // A light tile at rest, a touch deeper on hover when it leads somewhere.
               "flex flex-col items-start rounded-md bg-foreground/[0.035] px-4 py-3.5 text-left transition-[background-color,transform] duration-150 ease-out",
-              clickable && "hover:bg-foreground/[0.07] active:scale-[0.98]"
+              clickable &&
+                "outline-none hover:bg-foreground/[0.07] focus-visible:ring-2 focus-visible:ring-ring/50 active:scale-[0.98]"
             )}
           >
             <span className="flex items-center gap-1.5 text-[13px] text-muted-foreground">

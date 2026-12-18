@@ -87,9 +87,16 @@ export function Widget({
   overlayPlanId?: string
 }) {
   const base = useShop((s) => s.data)
-  const plan = useShop((s) =>
+  // A chat can preview its pending plan on the board's Gantt.
+  const boardPreview = useShop((s) =>
+    place === "board" && spec.type === "gantt" && s.previewPlanId
+      ? s.plans[s.previewPlanId]
+      : undefined
+  )
+  const overlay = useShop((s) =>
     overlayPlanId ? s.plans[overlayPlanId] : undefined
   )
+  const plan = overlay ?? boardPreview
   const { updateTile, removeTile, toggleTileWidth, addTile } =
     useShop.getState()
   // A plan preview draws the data as it would be after the change.
@@ -120,7 +127,11 @@ export function Widget({
           data={data}
           spec={spec}
           place={place}
-          readOnly={place === "card" || !!overlayPlanId}
+          readOnly={
+            place === "card" ||
+            !!overlayPlanId ||
+            boardPreview?.status === "pending"
+          }
           before={plan && plan.status === "pending" ? base : undefined}
           onCollapse={
             tile
@@ -199,7 +210,18 @@ export function Widget({
       subtitle={subtitle}
       menu={menu}
       place={place}
-      // The Gantt is tall: keep its title and date controls in reach while scrolling.
+      meta={
+        boardPreview?.status === "pending" ? (
+          <button
+            type="button"
+            onClick={() => useShop.getState().setPreviewPlan(null)}
+            className="flex items-center gap-1.5 rounded-full bg-warning/15 px-2.5 py-0.5 text-xs font-medium text-foreground transition-colors hover:bg-warning/25"
+          >
+            <span aria-hidden className="size-1.5 rounded-full bg-warning" />
+            Previewing a plan · Stop
+          </button>
+        ) : undefined
+      }
     >
       {body}
     </WidgetFrame>

@@ -142,7 +142,7 @@ const EVENTS: [string, ShopCard][] = [
 export function CommandPalette() {
   const open = useShop((s) => s.paletteOpen)
   const adding = useShop((s) => s.paletteMode === "add")
-  const { setPaletteOpen, send, addTile } = useShop.getState()
+  const { setPaletteOpen, send, addTile, recheckErp } = useShop.getState()
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -185,6 +185,16 @@ export function CommandPalette() {
                     {q}
                   </CommandItem>
                 ))}
+              </CommandGroup>
+              <CommandSeparator />
+            </>
+          )}
+          {!adding && (
+            <>
+              <CommandGroup heading="Actions">
+                <CommandItem onSelect={() => run(recheckErp)}>
+                  Re-check ERP
+                </CommandItem>
               </CommandGroup>
               <CommandSeparator />
             </>

@@ -1,6 +1,6 @@
 ---
 name: calm-ops-ui
-description: House design principles for calm, data-dense operational product UI (dashboards, planners, schedulers, admin tools, AI-assistant side panels) built with shadcn/ui + Tailwind v4. Covers surfaces separated by value instead of borders, zinc neutrals, colour spent only where action is needed, ink-relative tints that read on any surface, two-tone widget headers, sticky widget toolbars, heatmap/grid encoding with pinned label and total columns, Gantt/row reordering, chat confirmation panels (Cancel/Apply), catch-up as an assistant message, contrast and keyboard checks, and a bounded browser verification loop. Use this whenever building, restyling, polishing or reviewing a dashboard, board of widgets, scheduling/capacity grid, Gantt, assistant chat pane or any "ops" screen with shadcn, even if the user only says "make this look better", "improve this block", "add a widget" or "redesign the chat".
+description: House design principles for calm, data-dense operational product UI (dashboards, planners, schedulers, admin tools, AI-assistant side panels) built with shadcn/ui + Tailwind v4. Covers surfaces separated by value instead of borders, zinc neutrals, colour spent only where action is needed, ink-relative tints that read on any surface, two-tone widget headers, sticky widget toolbars, heatmap/grid encoding with pinned label and total columns, Gantt/row reordering, chat confirmation panels (Cancel/Apply), catch-up as an assistant message, contrast and keyboard checks, and a bounded browser verification loop, plus a one-surface variant (no cards, one frame for data blocks, docked collapsible assistant linked to the board). Use this whenever building, restyling, polishing or reviewing a dashboard, board of widgets, scheduling/capacity grid, Gantt, assistant chat pane or any "ops" screen with shadcn, even if the user only says "make this look better", "improve this block", "add a widget" or "redesign the chat".
 ---
 
 # Calm Ops UI
@@ -89,6 +89,21 @@ Why: the same widget renders on the white board and inside grey chat cards. Rela
 - Muted text sits on white or the canvas at full `text-muted-foreground`; `/70` opacity on grey fails 4.5:1.
 - Motion: only for state change and feedback, ≤ 200ms, ease-out, transform/opacity only, nothing on keyboard-repeated actions.
 - Check `cn()`/tailwind-merge ordering: a later `bg-*` silently overrides an earlier state colour (e.g. a weekend grey hiding an overload red).
+
+## 10. One-surface variant (when the page should read as a document)
+
+An alternative to cards-on-canvas, used when the board is a workspace beside an assistant. Pick one per product; don't mix.
+
+- **One surface.** Page background = card = white (dark: one tone). Blocks are set apart by space (≈40px) and a stronger title (17px), not rules or cards.
+- **One frame for every data block.** KPIs, grids, Gantt and lists sit in the same frame: `overflow-hidden rounded-xl bg-card ring-1 ring-foreground/10`. Tiles inside a frame use the concentric radius (frame 12px − 6px inset = `rounded-md`) and a light `bg-foreground/[0.035]` fill. Never three container styles on one screen.
+- **Title, then ⋯.** The block menu sits right after the title (`Title · scope ⋯`), not at the far right. Component-level settings (e.g. a Gantt's display/behaviour/style) fold into that menu as submenus and are saved on the tile, not in a separate Settings button.
+- **Pinned totals beside names.** In capacity grids the answer ("28.8 h free") sits right after the name, both pinned left; the days scroll beside them.
+- **Quick filters live in dead header corners** (the cell above the names, the tree header's second row): no fill, icon in the chevron/label gutter so text aligns with the column below, Escape clears, a no-match message offers "Clear the filter".
+- **Assistant docked full height**, split from the work area by one hairline that doubles as the resize grip; the work area's top bar spans only the work area and its bottom rule lines up with the chat header's. Default ~410px. Collapsible (⌘J + a header button) into a floating Ask bar that sends straight into the chat and badges "N plans waiting"; narrow screens start collapsed.
+- **Answers without cards.** No avatar; an answer's parts are split by hairlines; a plan lists "Checked before answering" (derived from the plan, never invented), then its changes with an icon each, then a full-width Not now / Apply pair. Hover reveals a quiet row: time · Reply · Copy · 👍 · 👎 · Regenerate.
+- **Chat and board point at each other.** Hovering a plan line selects that step on the board's Gantt (opening its group); clicking jumps to its date and scrolls it into view. "Preview on the board" draws the pending plan there, with moved steps ghosting their old place and a "Previewing a plan · Stop" chip.
+- **Add block lives in the side margin.** A plus-only circle in the wide left padding, label sliding out on hover/focus (`grid-template-columns 0fr→1fr` + opacity, strong ease-out); below `lg` it moves into the Ask bar as a "+".
+- **Phones:** the top bar must fit 375px — tabs scroll sideways (no scrollbar), secondary buttons drop into ⌘K, side padding 20px.
 
 ## Verification loop (bounded)
 

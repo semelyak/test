@@ -52,6 +52,15 @@ type State = {
   paletteMode: "all" | "add"
   answering: string | null // chat id with an answer in progress
   highlightCardId?: string
+  /** A step the chat is pointing at; the board Gantt selects and reveals it. */
+  focusOp: { opId: string; reveal: boolean } | null
+  setFocusOp: (opId?: string, reveal?: boolean) => void
+  /** A pending plan drawn on the board's Gantt (moved steps ghost their old place). */
+  previewPlanId: string | null
+  /** Chat shown beside the work area; null = the screen's default (open when wide). */
+  chatOpen: boolean | null
+  setChatOpen: (open: boolean) => void
+  setPreviewPlan: (id: string | null) => void
   expanded: Record<string, boolean>
   toggleExpanded: (cardId: string) => void
   memory: {
@@ -330,6 +339,13 @@ export const useShop = create<State>((set, get) => {
     catchUp: { items: seedCatchUp(), dismissed: false, lastHere: "14 h ago" },
     paletteOpen: false,
     paletteMode: "all",
+    focusOp: null,
+    setFocusOp: (opId, reveal = false) =>
+      set({ focusOp: opId ? { opId, reveal } : null }),
+    previewPlanId: null,
+    chatOpen: null,
+    setChatOpen: (chatOpen) => set({ chatOpen }),
+    setPreviewPlan: (previewPlanId) => set({ previewPlanId }),
     answering: null,
     expanded: {},
     toggleExpanded: (id) =>

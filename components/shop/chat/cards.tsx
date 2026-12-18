@@ -6,6 +6,8 @@ import {
   IconCalendarEvent,
   IconCalendarX,
   IconCheck,
+  IconEye,
+  IconEyeOff,
   IconX,
 } from "@tabler/icons-react"
 import { useState } from "react"
@@ -14,7 +16,7 @@ import { Button } from "@/components/ui/button"
 import { fmtDay } from "@/lib/dates"
 import { personName, wcName } from "@/lib/shop"
 import { useShop } from "@/lib/store"
-import type { FitResult } from "@/lib/types"
+import type { FitResult, Plan } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
 const STATUS_LABEL = {
@@ -25,14 +27,72 @@ const STATUS_LABEL = {
   cancelled: "Cancelled",
 } as const
 
+/**
+ * What the assistant looked at before proposing, as ticked steps with a quiet
+ * detail each. Derived from the plan itself, so it never claims more than it did.
+ */
+function PlanChecks({ plan }: { plan: Plan }) {
+  const data = useShop((s) => s.data)
+  const steps: [string, string][] = []
+  const away = plan.changes.find((c) => c.kind === "absence")
+  const reassign = plan.changes.filter((c) => c.kind === "reassign")
+  const moves = plan.changes.filter((c) => c.kind === "move")
+  if (away?.kind === "absence")
+    steps.push([
+      "Read the schedule",
+      `${reassign.length} ${reassign.length === 1 ? "step" : "steps"} on ${away.days.length} ${away.days.length === 1 ? "day" : "days"} need cover`,
+    ])
+  if (reassign.length) {
+    const who = [
+      ...new Set(
+        reassign.flatMap((c) =>
+          c.kind === "reassign" && c.to ? [personName(data, c.to)] : []
+        )
+      ),
+    ]
+    steps.push([
+      "Checked who's free and qualified",
+      who.length > 2
+        ? `${who.slice(0, -1).join(", ")} and ${who.at(-1)}`
+        : who.join(" and "),
+    ])
+  }
+  if (moves.length)
+    steps.push([
+      "Found room on the schedule",
+      `${moves.length} ${moves.length === 1 ? "step moves" : "steps move"}`,
+    ])
+  const slips = /no job slips/i.test(plan.effect)
+  steps.push(["Checked due dates", slips ? "no job slips" : plan.effect])
+  return (
+    <div className="mb-3 border-b border-foreground/[0.07] pb-3">
+      <p className="mb-2 text-sm">Checked before answering:</p>
+      <ul className="flex flex-col gap-1.5 text-sm">
+        {steps.map(([what, detail]) => (
+          <li key={what} className="flex items-start gap-2.5">
+            <IconCheck aria-hidden className="mt-0.5 size-4 shrink-0 text-ok" />
+            <span className="min-w-0 text-pretty">
+              {what}
+              <span className="text-muted-foreground"> · {detail}</span>
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
 export function PlanCard({ planId }: { planId: string }) {
   const plan = useShop((s) => s.plans[planId])
+  const previewing = useShop((s) => s.previewPlanId === planId)
+  const { setFocusOp, setPreviewPlan } = useShop.getState()
   const [all, setAll] = useState(false)
   if (!plan) return null
   const [head, ...changes] = plan.lines
   const lines = all ? changes : changes.slice(0, 6)
   return (
     <div>
+      <PlanChecks plan={plan} />
       <div className="mb-2 flex items-center gap-2 text-xs text-muted-foreground">
         <IconBolt className="size-3.5" aria-hidden />
         Plan
@@ -63,10 +123,33 @@ export function PlanCard({ planId }: { planId: string }) {
       )}
       {/* One line per change: what moves (underlined, it's a thing you can look up), then where. */}
       <ul className="mt-3 flex flex-col gap-2 text-sm">
-        {lines.map((l) => {
+        {lines.map((l, i) => {
           const [what, change] = l.split(": ")
+          // Line i of the list is change i + 1 (change 0 is the plan's headline).
+          const ch = plan.changes[i + 1]
+          const opId = ch && "opId" in ch ? ch.opId : undefined
           return (
-            <li key={l} className="flex items-start gap-2.5">
+            <li
+              key={l}
+              className={cn(
+                "-mx-2 flex items-start gap-2.5 rounded-md px-2 py-0.5",
+                opId &&
+                  "cursor-pointer transition-colors hover:bg-foreground/[0.04] focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
+              )}
+              // Pointing at a line points at its bar on the board; a click brings it into view.
+              tabIndex={opId ? 0 : undefined}
+              role={opId ? "button" : undefined}
+              aria-label={opId ? `${l}. Show on the board` : undefined}
+              onMouseEnter={() => opId && setFocusOp(opId)}
+              onMouseLeave={() => opId && setFocusOp()}
+              onFocus={() => opId && setFocusOp(opId)}
+              onBlur={() => opId && setFocusOp()}
+              onClick={() => opId && setFocusOp(opId, true)}
+              onKeyDown={(e) =>
+                opId && e.key === "Enter" && setFocusOp(opId, true)
+              }
+              title={opId ? "Show on the board" : undefined}
+            >
               <IconCalendarEvent
                 aria-hidden
                 className="mt-0.5 size-4 shrink-0 text-muted-foreground"
@@ -87,6 +170,22 @@ export function PlanCard({ planId }: { planId: string }) {
           )
         })}
       </ul>
+      {plan.status === "pending" && (
+        <Button
+          variant="ghost"
+          size="xs"
+          aria-pressed={previewing}
+          className="mt-2 -ml-2 text-muted-foreground"
+          onClick={() => setPreviewPlan(previewing ? null : planId)}
+        >
+          {previewing ? (
+            <IconEyeOff data-icon="inline-start" />
+          ) : (
+            <IconEye data-icon="inline-start" />
+          )}
+          {previewing ? "Stop preview on the board" : "Preview on the board"}
+        </Button>
+      )}
       {changes.length > 6 && (
         <Button
           variant="link"

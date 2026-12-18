@@ -1,6 +1,11 @@
 "use client"
 
-import { IconAlertTriangle, IconArrowDown } from "@tabler/icons-react"
+import {
+  IconAlertTriangle,
+  IconArrowDown,
+  IconSearch,
+  IconX,
+} from "@tabler/icons-react"
 import { useEffect, useRef, useState } from "react"
 import type * as React from "react"
 
@@ -105,6 +110,7 @@ export function LoadGrid({
   const send = useShop((s) => s.send)
   const { ref: scroller, edges } = useScrollEdges()
   const [byFree, setByFree] = useState(false)
+  const [query, setQuery] = useState("")
   const days = viewDays(data, spec.range, spec.window)
   let rows = loadRows(data, spec.groupBy, days)
   if (spec.rowIds)
@@ -115,8 +121,12 @@ export function LoadGrid({
   const visible = spec.showIdle ? rows : rows.filter((r) => !r.idle)
   // Unassigned work isn't a person with room: it's work waiting for an owner, so it
   // leads the grid instead of trailing it.
-  const unassigned = visible.find((r) => r.id === "unassigned")
-  let people = visible.filter((r) => r.id !== "unassigned")
+  const q = query.trim().toLowerCase()
+  // While filtering, only matching people show; unassigned work steps aside.
+  const unassigned = q ? undefined : visible.find((r) => r.id === "unassigned")
+  let people = visible.filter(
+    (r) => r.id !== "unassigned" && (!q || r.label.toLowerCase().includes(q))
+  )
   if (byFree)
     people = [...people].sort(
       (a, b) =>
@@ -164,7 +174,33 @@ export function LoadGrid({
           }}
         >
           {/* Header */}
-          <div className={PIN_L} />
+          {/* The empty corner above the names holds a quick filter. */}
+          <label
+            className={cn(
+              "flex h-6 items-center gap-1 self-end text-xs text-muted-foreground",
+              PIN_L
+            )}
+          >
+            <IconSearch className="size-3.5 shrink-0" aria-hidden />
+            <input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(e) => e.key === "Escape" && setQuery("")}
+              placeholder="Filter people"
+              aria-label="Filter people"
+              className="min-w-0 flex-1 bg-transparent text-foreground outline-none placeholder:text-muted-foreground"
+            />
+            {query && (
+              <button
+                type="button"
+                aria-label="Clear filter"
+                onClick={() => setQuery("")}
+                className="rounded-sm hover:text-foreground"
+              >
+                <IconX className="size-3.5" aria-hidden />
+              </button>
+            )}
+          </label>
           <div className={cn("flex h-6 items-end justify-end", PIN_R)}>
             {capped ? (
               <button
@@ -225,6 +261,18 @@ export function LoadGrid({
             </>
           )}
 
+          {q && !people.length && (
+            <p className="col-span-full py-6 text-center text-sm text-muted-foreground">
+              No one matches “{query.trim()}”.{" "}
+              <button
+                type="button"
+                className="text-foreground underline underline-offset-2"
+                onClick={() => setQuery("")}
+              >
+                Clear the filter
+              </button>
+            </p>
+          )}
           {people.map((row) => (
             <PersonRow key={row.id} row={row} percent={percent} onAsk={ask} />
           ))}

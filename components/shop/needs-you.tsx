@@ -193,14 +193,15 @@ function Group({
   children: React.ReactNode
 }) {
   return (
-    <section className="flex flex-col gap-2">
-      <h3 className="flex items-baseline gap-2 px-1 text-sm font-medium">
+    <section className="flex flex-col gap-3">
+      <h3 className="flex items-baseline gap-2 font-heading text-[17px] font-medium tracking-tight">
         {label}
         <span className="text-xs font-normal text-muted-foreground tabular">
           {count}
         </span>
       </h3>
-      <div className="divide-y divide-foreground/[0.07] border-y border-foreground/[0.07]">
+      {/* Same frame as the board's data blocks. */}
+      <div className="divide-y divide-foreground/[0.07] overflow-hidden rounded-xl bg-card ring-1 ring-foreground/10">
         {children}
       </div>
     </section>
@@ -218,7 +219,7 @@ export function NeedsYou() {
   ] as const
 
   return (
-    <div className="@container flex flex-col gap-6 pt-1 pb-6">
+    <div className="@container flex flex-col gap-10 pt-7 pb-6">
       {!open.length && (
         <p className="py-10 text-center text-sm text-muted-foreground">
           Nothing needs you right now.
