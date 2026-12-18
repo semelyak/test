@@ -414,7 +414,21 @@ export function applyChanges(
       case "move": {
         touchOp(c.opId)
         const o = next.ops[c.opId]
-        next.ops[c.opId] = { ...o, bookings: [{ day: c.to, hours: o.hours }] }
+        const n = Math.max(1, c.days ?? 1)
+        const days = [c.to]
+        while (days.length < n)
+          days.push(addWorkingDays(days[days.length - 1], 1))
+        const each = Math.round((o.hours / n) * 10) / 10
+        next.ops[c.opId] = {
+          ...o,
+          bookings: days.map((day, i) => ({
+            day,
+            hours:
+              i === n - 1
+                ? Math.round((o.hours - each * (n - 1)) * 10) / 10
+                : each,
+          })),
+        }
         break
       }
       case "hold":

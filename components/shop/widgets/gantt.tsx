@@ -19,7 +19,11 @@ import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
 import { Calendar } from "@/components/ui/calendar"
-import { calendarDefaults, dateToIso, isoToDate } from "@/components/shop/date-picker"
+import {
+  calendarDefaults,
+  dateToIso,
+  isoToDate,
+} from "@/components/shop/date-picker"
 import {
   Popover,
   PopoverContent,
@@ -74,9 +78,12 @@ import { cn } from "@/lib/utils"
 import type { Place } from "../widget-frame"
 import { GanttPreview, type PreviewState } from "./gantt-preview"
 
-const LANE = 24 // px per bar lane
+const LANE = 30 // px per step row (one bar each)
 const BAR = 20
-const LABEL_COL = 120
+const BAR_Y = (LANE - BAR) / 2
+const HEAD = 36 // group header row: name + summary strip
+const LABEL_BOARD = 184
+const LABEL_COMPACT = 124
 const MAX_ROWS = 10
 /**
  * Column widths for the segmented control (px per working day). The period follows:
@@ -167,6 +174,7 @@ export function Gantt({
   place = "board",
   draggable = false,
   onReorder,
+  onCollapse,
 }: {
   data: ShopData
   spec: Extract<WidgetSpec, { type: "gantt" }>
@@ -175,7 +183,10 @@ export function Gantt({
   draggable?: boolean
   /** Rows were dragged into a new order (all row ids, for this grouping). */
   onReorder?: (groupBy: GroupBy, ids: string[]) => void
+  /** Groups were folded or unfolded (the collapsed ids, for this grouping). */
+  onCollapse?: (groupBy: GroupBy, ids: string[]) => void
 }) {
+  const labelW = place === "board" ? LABEL_BOARD : LABEL_COMPACT
   const send = useShop((s) => s.send)
   // Position = which working day is first on screen, plus a sub-day pixel offset
   // so the timeline glides under a trackpad instead of jumping a day at a time.
@@ -234,6 +245,18 @@ export function Gantt({
   const [orders, setOrders] = useState(spec.rowOrder ?? {})
   const rows = applyOrder(naturalRows, orders[spec.groupBy])
   const shown = showAll ? rows : rows.slice(0, MAX_ROWS)
+  // Folded groups, kept per grouping (everything starts open).
+  const [folds, setFolds] = useState(spec.collapsed ?? {})
+  const folded = new Set(folds[spec.groupBy] ?? [])
+  const setFolded = (ids: string[]) => {
+    setFolds((f) => ({ ...f, [spec.groupBy]: ids }))
+    onCollapse?.(spec.groupBy, ids)
+  }
+  const toggleGroup = (id: string) =>
+    setFolded(
+      folded.has(id) ? [...folded].filter((x) => x !== id) : [...folded, id]
+    )
+  const allFolded = shown.length > 0 && shown.every((r) => folded.has(r.id))
   const idx = (d: ISODate) => {
     const i = ext.findIndex((x) => x >= d)
     return i === -1 ? n : i
@@ -1000,6 +1023,28 @@ export function Gantt({
             col={col}
             shift={shift}
             axisRef={setAxis}
+            labelW={labelW}
+            corner={
+              rows.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setFolded(allFolded ? [] : rows.map((r) => r.id))
+                  }
+                  aria-expanded={!allFolded}
+                  className="flex h-6 items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground transition-colors hover:bg-foreground/[0.05] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
+                >
+                  <IconChevronDown
+                    aria-hidden
+                    className={cn(
+                      "size-3.5 transition-transform duration-150 ease-out motion-reduce:transition-none",
+                      allFolded && "-rotate-90"
+                    )}
+                  />
+                  {allFolded ? "Expand all" : "Collapse all"}
+                </button>
+              )
+            }
           />
 
           {!rows.length && (
@@ -1031,6 +1076,9 @@ export function Gantt({
                 groupBy={spec.groupBy}
                 onAsk={(t) => send(t)}
                 dnd={dnd}
+                labelW={labelW}
+                collapsed={folded.has(row.id)}
+                onToggle={() => toggleGroup(row.id)}
               />
             ))}
         </div>
@@ -1379,12 +1427,17 @@ function TimeAxis({
   col,
   shift,
   axisRef,
+  labelW,
+  corner,
 }: {
   days: ISODate[]
   visible: ISODate[]
   col: number
   shift: number
   axisRef: (el: HTMLDivElement | null) => void
+  labelW: number
+  /** Sits over the name column, e.g. Collapse all. */
+  corner?: React.ReactNode
 }) {
   // Density: full "Mon 7" when there is room, the day number when tight, Mondays only when zoomed far out.
   const mode = col >= 52 ? "full" : col >= 22 ? "num" : "mondays"
@@ -1402,7 +1455,12 @@ function TimeAxis({
     )
   return (
     <div className="flex border-b border-foreground/[0.06]">
-      <div style={{ width: LABEL_COL }} className="shrink-0" />
+      <div
+        style={{ width: labelW }}
+        className="flex shrink-0 items-end pb-1.5 pl-1"
+      >
+        {corner}
+      </div>
       <div ref={axisRef} className="relative h-10 flex-1 overflow-hidden">
         <span className="absolute top-0 left-0 z-10 bg-[var(--gantt-surface)] pr-2 text-[11px] font-medium whitespace-nowrap text-foreground/70">
           {monthLabel(visible[0])}
@@ -1479,6 +1537,9 @@ function GanttRowView({
   onAsk,
   dnd,
   lift,
+  labelW,
+  collapsed,
+  onToggle,
 }: {
   row: GanttRow
   /** Rendered days: the visible window plus a buffer day each side. */
@@ -1496,7 +1557,12 @@ function GanttRowView({
   dnd: Dnd
   /** Set while a row is being reordered: how far this row is slid, and whether it's the one held. */
   lift?: { offset: number; lifted: boolean }
+  labelW: number
+  /** Folded to its header and summary strip. */
+  collapsed: boolean
+  onToggle: () => void
 }) {
+  const [hot, setHot] = useState<number | null>(null)
   const n = days.length
   const drag = dnd.drag
   const jobDrag = drag?.kind === "job" && drag.jobId === row.id ? drag : null
@@ -1513,7 +1579,8 @@ function GanttRowView({
     row.due && (row.due < v0 ? "before" : row.due > v1 ? "after" : undefined)
   // The bottom line is reserved whenever there could be something on it, so the row
   // keeps its height while due dates and materials slide in and out of view.
-  const height = lanesH + 6 + (markersBelow || row.due ? 18 : 0)
+  const bodyH = lanesH + 2 + (markersBelow || row.due ? 18 : 0)
+  const height = bodyH
   const sparse = col < 22 // far zoomed out: draw week lines only
 
   const inStrip = (b: GanttBar) => !(b.end < days[0] || b.start > days[n - 1])
@@ -1522,9 +1589,43 @@ function GanttRowView({
     const e = Math.min(n - 1, idx(b.end) === n ? n - 1 : idx(b.end))
     const x = s * col + 2
     const w = Math.max(6, (e - s + 1) * col - 4)
-    const y = (lane.get(b.op.id) ?? 0) * LANE + 3
+    const y = (lane.get(b.op.id) ?? 0) * LANE + BAR_Y
     return { x, w, y, s, e }
   }
+
+  // Summary strip: the envelope of the group's steps, with hours-weighted progress.
+  const env = row.bars.length
+    ? {
+        start: row.bars.reduce(
+          (m, b) => (b.start < m ? b.start : m),
+          row.bars[0].start
+        ),
+        end: row.bars.reduce(
+          (m, b) => (b.end > m ? b.end : m),
+          row.bars[0].end
+        ),
+      }
+    : null
+  const progOps =
+    groupBy === "job"
+      ? Object.values(data.ops).filter((o) => o.jobId === row.id)
+      : row.bars.map((b) => b.op)
+  const planned = progOps.reduce((t, o) => t + (o.budget || o.hours), 0)
+  const doneH = progOps.reduce(
+    (t, o) =>
+      t +
+      (o.state === "done"
+        ? o.budget || o.hours
+        : Math.min(o.actual, o.budget || o.hours)),
+    0
+  )
+  const pct = planned > 0 ? Math.round((doneH / planned) * 100) : 0
+  const groupLate = row.bars.some(
+    (b) => b.state.late || b.state.ooo || b.state.pushed
+  )
+  const steps = row.bars.length
+  const name = groupBy === "job" ? `Job ${row.id}` : row.label
+  const scope = groupBy === "job" ? data.jobs[row.id]?.customer : row.sub
 
   const labelClick = () =>
     groupBy === "job"
@@ -1538,75 +1639,98 @@ function GanttRowView({
         lift?.offset ? { transform: `translateY(${lift.offset}px)` } : undefined
       }
       className={cn(
-        "group/row flex border-b border-foreground/[0.06] bg-[var(--gantt-bg)] transition-colors duration-150 ease-out last:border-b-0",
+        "group/row flex border-b border-foreground/[0.06] bg-[var(--gantt-bg)] last:border-b-0",
         // While reordering, the others glide aside; the held row follows the pointer, raised.
         lift &&
           !lift.lifted &&
-          "transition-[transform,background-color] duration-200 ease-out motion-reduce:transition-none",
+          "transition-transform duration-200 ease-out motion-reduce:transition-none",
         lift?.lifted &&
-          "relative z-10 rounded-lg shadow-[0_8px_24px_-8px_rgb(0_0_0/0.25)] transition-none [--gantt-bg:var(--gantt-surface)]",
-        // Hover or keyboard focus tints the whole row; label halos follow the same tint.
-        "hover:[--gantt-bg:color-mix(in_oklch,var(--gantt-surface)_95.5%,var(--foreground))]",
-        "focus-within:[--gantt-bg:color-mix(in_oklch,var(--gantt-surface)_95.5%,var(--foreground))]"
+          "relative z-10 rounded-lg shadow-[0_8px_24px_-8px_rgb(0_0_0/0.25)] transition-none [--gantt-bg:var(--gantt-surface)]"
       )}
     >
-      <div className="relative flex shrink-0" style={{ width: LABEL_COL }}>
-        {dnd.enabled && (
+      {/* Name column: the group's header, then one line per step */}
+      <div className="relative shrink-0" style={{ width: labelW }}>
+        <div className="relative flex items-center" style={{ height: HEAD }}>
+          {dnd.enabled && (
+            <button
+              type="button"
+              aria-label={
+                groupBy === "job"
+                  ? `Reorder or move job ${row.id}`
+                  : `Reorder ${row.label}`
+              }
+              aria-pressed={!!jobDrag || !!lift?.lifted}
+              aria-keyshortcuts={
+                groupBy === "job"
+                  ? "ArrowUp ArrowDown Space"
+                  : "ArrowUp ArrowDown"
+              }
+              title={
+                groupBy === "job"
+                  ? "Drag up or down to reorder · sideways to move the whole job in time"
+                  : "Drag up or down to reorder"
+              }
+              onPointerDown={(e) => dnd.gripDown(e, row.id)}
+              onKeyDown={(e) => dnd.gripKey(e, row.id)}
+              onKeyUp={(e) => e.key === " " && e.preventDefault()}
+              className={cn(
+                "absolute top-1/2 left-0 flex h-7 w-3.5 -translate-y-1/2 cursor-grab touch-none items-center justify-center rounded text-muted-foreground opacity-0 transition-opacity group-hover/row:opacity-100 focus-visible:opacity-100 active:cursor-grabbing [@media(pointer:coarse)]:opacity-100",
+                (jobDrag || lift?.lifted) && "opacity-100"
+              )}
+            >
+              <IconGripVertical className="size-3.5" aria-hidden />
+            </button>
+          )}
           <button
             type="button"
-            aria-label={
-              groupBy === "job"
-                ? `Reorder or move job ${row.id}`
-                : `Reorder ${row.label}`
-            }
-            aria-pressed={!!jobDrag || !!lift?.lifted}
-            aria-keyshortcuts={
-              groupBy === "job"
-                ? "ArrowUp ArrowDown Space"
-                : "ArrowUp ArrowDown"
-            }
-            title={
-              groupBy === "job"
-                ? "Drag up or down to reorder · sideways to move the whole job in time"
-                : "Drag up or down to reorder"
-            }
-            onPointerDown={(e) => dnd.gripDown(e, row.id)}
-            onKeyDown={(e) => dnd.gripKey(e, row.id)}
-            onKeyUp={(e) => e.key === " " && e.preventDefault()}
-            className={cn(
-              "absolute top-1/2 left-0 flex h-8 w-3.5 -translate-y-1/2 cursor-grab touch-none items-center justify-center rounded text-muted-foreground opacity-0 transition-opacity group-hover/row:opacity-100 focus-visible:opacity-100 active:cursor-grabbing [@media(pointer:coarse)]:opacity-100",
-              (jobDrag || lift?.lifted) && "opacity-100"
-            )}
+            onClick={onToggle}
+            aria-expanded={!collapsed}
+            aria-label={`${collapsed ? "Expand" : "Collapse"} ${name}, ${steps} ${steps === 1 ? "step" : "steps"}`}
+            className="ml-3.5 flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-foreground/[0.06] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none active:scale-[0.94]"
           >
-            <IconGripVertical className="size-3.5" aria-hidden />
+            <IconChevronDown
+              aria-hidden
+              className={cn(
+                "size-4 transition-transform duration-150 ease-out motion-reduce:transition-none",
+                collapsed && "-rotate-90"
+              )}
+            />
           </button>
-        )}
-        <button
-          type="button"
-          onClick={labelClick}
-          className="group/label min-w-0 flex-1 py-2 pr-3 pl-3.5 text-left text-sm leading-[18px]"
-        >
-          {groupBy === "job" ? (
-            <>
-              <span className="block font-medium group-hover/label:underline">
-                Job {row.id}
-              </span>
-              {/* Secondary: the customer surfaces for the row in hand. */}
-              <span className="block truncate text-xs leading-4 text-muted-foreground opacity-0 transition-opacity duration-150 group-focus-within/row:opacity-100 group-hover/row:opacity-100">
-                {data.jobs[row.id].customer}
-              </span>
-            </>
-          ) : (
-            <span className="block truncate font-medium group-hover/label:underline">
-              {row.label}
+          <button
+            type="button"
+            onClick={labelClick}
+            className="group/label min-w-0 flex-1 truncate py-1 pr-3 pl-1 text-left text-sm"
+          >
+            <span className="font-medium group-hover/label:underline">
+              {name}
             </span>
-          )}
-          {row.sub && (
-            <span className="block text-xs text-muted-foreground">
-              {row.sub}
-            </span>
-          )}
-        </button>
+            {scope && <span className="text-muted-foreground"> · {scope}</span>}
+          </button>
+        </div>
+        {!collapsed &&
+          row.bars.map((b, i) => (
+            <button
+              key={b.op.id}
+              type="button"
+              onClick={() => onAsk(`Tell me about job ${b.op.jobId}`)}
+              onPointerEnter={() => setHot(i)}
+              onPointerLeave={() => setHot(null)}
+              onFocus={() => setHot(i)}
+              onBlur={() => setHot(null)}
+              className={cn(
+                "flex w-full items-center truncate rounded-l-md pr-3 pl-11 text-left text-[13px] text-foreground/80 transition-colors duration-150 ease-out focus-visible:outline-none",
+                hot === i && "bg-foreground/[0.04] text-foreground"
+              )}
+              style={{ height: LANE }}
+            >
+              <span className="truncate">
+                {b.op.name}
+                {groupBy !== "job" && (
+                  <span className="text-muted-foreground"> · {b.op.jobId}</span>
+                )}
+              </span>
+            </button>
+          ))}
       </div>
 
       <div
@@ -1618,7 +1742,14 @@ function GanttRowView({
             barDrag.row !== barDrag.fromRow &&
             "bg-foreground/[0.03]"
         )}
-        style={{ height: Math.max(height, 44) }}
+        style={{ height: HEAD + (collapsed ? 0 : bodyH) }}
+        onPointerMove={(e) => {
+          if (collapsed) return
+          const top = e.currentTarget.getBoundingClientRect().top + HEAD
+          const i = Math.floor((e.clientY - top) / LANE)
+          setHot(i >= 0 && i < row.bars.length ? i : null)
+        }}
+        onPointerLeave={() => setHot(null)}
       >
         <div
           className="absolute inset-y-0 left-0 will-change-transform"
@@ -1645,6 +1776,106 @@ function GanttRowView({
             )
           })}
 
+          {/* Hovered step: its line lights up across the timeline */}
+          {!collapsed && hot !== null && (
+            <div
+              aria-hidden
+              className="absolute inset-x-0 bg-foreground/[0.04]"
+              style={{ top: HEAD + hot * LANE, height: LANE }}
+            />
+          )}
+
+          {/* Summary strip on the header line: first step to last, filled by progress */}
+          {env &&
+            !(env.end < days[0] || env.start > days[n - 1]) &&
+            (() => {
+              const s0 = Math.max(0, idx(env.start))
+              const e0 = Math.min(
+                n - 1,
+                idx(env.end) === n ? n - 1 : idx(env.end)
+              )
+              const x = s0 * col + 2
+              const w = Math.max(6, (e0 - s0 + 1) * col - 4)
+              const clipL = env.start < days[0]
+              const clipR = env.end > days[n - 1]
+              const tone = groupLate ? "bg-bad" : "bg-foreground/45"
+              const visRight = shift + visible.length * col
+              return (
+                <Tooltip>
+                  <TooltipTrigger
+                    render={
+                      <div
+                        className="absolute z-20 flex items-center"
+                        style={{
+                          left: x,
+                          width: w,
+                          top: HEAD / 2 - 6,
+                          height: 12,
+                        }}
+                      >
+                        <div className="relative h-1 flex-1 overflow-hidden rounded-full bg-foreground/[0.12]">
+                          <div
+                            className={cn("absolute inset-y-0 left-0", tone)}
+                            style={{ width: `${pct}%` }}
+                          />
+                        </div>
+                        {!clipL && (
+                          <span
+                            aria-hidden
+                            className={cn(
+                              "absolute left-0 h-3 w-0.5 rounded-full",
+                              tone
+                            )}
+                          />
+                        )}
+                        {!clipR && (
+                          <span
+                            aria-hidden
+                            className={cn(
+                              "absolute right-0 h-3 w-0.5 rounded-full",
+                              tone
+                            )}
+                          />
+                        )}
+                        {(groupLate || pct > 0) && (
+                          <span
+                            className={cn(
+                              "absolute flex items-center gap-0.5 rounded px-1 text-[11px] leading-4 font-medium whitespace-nowrap tabular",
+                              groupLate ? "text-bad" : "text-muted-foreground"
+                            )}
+                            // After the strip; pinned inside the window when the strip runs off the right.
+                            style={{
+                              left: Math.min(w + 6, visRight - x - 48),
+                              background: "var(--gantt-bg)",
+                            }}
+                          >
+                            {groupLate && (
+                              <IconAlertTriangle
+                                className="size-3"
+                                aria-hidden
+                              />
+                            )}
+                            {pct > 0 && `${pct}%`}
+                          </span>
+                        )}
+                      </div>
+                    }
+                  />
+                  <TooltipContent className="flex-col items-start gap-0">
+                    <span className="font-medium">{name}</span>
+                    <span>
+                      {fmtDay(env.start)}
+                      {env.end !== env.start
+                        ? ` – ${fmtDay(env.end)}`
+                        : ""} · {steps} {steps === 1 ? "step" : "steps"} · {pct}
+                      % done
+                    </span>
+                    {groupLate && <span>Has a step that needs attention</span>}
+                  </TooltipContent>
+                </Tooltip>
+              )
+            })()}
+
           {/* Due line (under bars and labels) */}
           {row.due && !dueOut && (
             <Tooltip>
@@ -1668,343 +1899,363 @@ function GanttRowView({
             </Tooltip>
           )}
 
-          {/* Connectors: leave the step from its bottom edge, travel in the gap between lanes,
+          {!collapsed && (
+            <div className="absolute inset-x-0 bottom-0" style={{ top: HEAD }}>
+              {/* Connectors: leave the step from its bottom edge, travel in the gap between lanes,
             enter the next step from the top — never across a label. */}
-          <svg
-            className="pointer-events-none absolute inset-0 z-10 overflow-visible"
-            width={width}
-            height={height}
-            aria-hidden
-          >
-            <defs>
-              <marker
-                id={`arr-${uid}`}
-                viewBox="0 0 6 6"
-                refX="5"
-                refY="3"
-                markerWidth="6"
-                markerHeight="6"
-                orient="auto"
-              >
-                <path
-                  d="M0,0 L6,3 L0,6 z"
-                  className="fill-muted-foreground/80"
-                />
-              </marker>
-              <marker
-                id={`arr-bad-${uid}`}
-                viewBox="0 0 6 6"
-                refX="5"
-                refY="3"
-                markerWidth="6"
-                markerHeight="6"
-                orient="auto"
-              >
-                <path d="M0,0 L6,3 L0,6 z" className="fill-bad" />
-              </marker>
-            </defs>
-            {groupBy === "job" &&
-              row.bars.flatMap((b) =>
-                b.op.after
-                  .map((pid) => row.bars.find((x) => x.op.id === pid))
-                  .filter((p): p is GanttBar => !!p)
-                  .filter((p) => inStrip(p) && inStrip(b))
-                  .map((p) => {
-                    const a = geo(p)
-                    const z = geo(b)
-                    const below = z.y > a.y
-                    const sx = Math.max(a.x + 4, a.x + a.w - 8)
-                    const sy = below ? a.y + BAR : a.y
-                    const ex = z.x + Math.min(8, z.w / 2)
-                    const ey = below ? z.y - 1 : z.y + BAR + 1
-                    const gap = below ? z.y - 3 : z.y + BAR + 3
-                    const ooo = b.state.ooo?.id === p.op.id
-                    const d =
-                      Math.abs(ex - sx) < 2
-                        ? `M${sx},${sy} V${ey}`
-                        : `M${sx},${sy} V${gap} H${ex} V${ey}`
-                    return (
-                      <path
-                        key={`${p.op.id}>${b.op.id}`}
-                        d={d}
-                        fill="none"
-                        strokeWidth={ooo ? 1.5 : 1}
-                        strokeLinejoin="round"
-                        strokeDasharray={ooo ? "3 2" : undefined}
-                        // Ordinary links appear for the row in hand; a broken order always shows.
-                        className={
-                          ooo
-                            ? "stroke-bad"
-                            : "stroke-muted-foreground/60 opacity-0 transition-opacity duration-150 group-focus-within/row:opacity-100 group-hover/row:opacity-100"
-                        }
-                        markerEnd={`url(#${ooo ? "arr-bad" : "arr"}-${uid})`}
-                      />
-                    )
-                  })
-              )}
-            {row.markers.map((m) => {
-              const bar = row.bars.find((b) => b.op.id === m.opId)
-              const i = idx(m.day)
-              if (!bar || !inStrip(bar) || i >= n || m.day < days[0])
-                return null
-              const mx = i * col + 5
-              const my = lanesH + 8
-              const g = geo(bar)
-              const bx = Math.min(Math.max(mx, g.x + 6), g.x + g.w - 6)
-              return (
-                <path
-                  key={m.name}
-                  d={`M${mx},${my} H${bx} V${g.y + BAR}`}
-                  fill="none"
-                  strokeDasharray="1 3"
-                  strokeLinecap="round"
-                  strokeWidth={1.25}
-                  className={m.late ? "stroke-bad" : "stroke-muted-foreground"}
-                />
-              )
-            })}
-          </svg>
-
-          {/* Bars */}
-          {row.bars.map((b) => {
-            if (b.end < days[0] || b.start > days[n - 1]) return null
-            const g = geo(b)
-            const st = b.state
-            const iconsW =
-              (st.late ? 14 : 0) + (st.ooo ? 14 : 0) + (st.hold ? 14 : 0)
-            // The name always lives in the bar, cut with an ellipsis when short; the
-            // tooltip carries the full name. Only slivers too thin for text stay bare.
-            const inside = g.w >= iconsW + 28
-            const clipL = b.start < days[0]
-            const clipR = b.end > days[n - 1]
-            return (
-              <Tooltip key={b.op.id}>
-                <TooltipTrigger
-                  render={
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (dnd.consumeClick()) return
-                        onAsk(`Tell me about job ${b.op.jobId}`)
-                      }}
-                      onPointerDown={(e) => dnd.barDown(e, b, row.id)}
-                      onKeyDown={(e) => dnd.barKey(e, b, row.id)}
-                      onKeyUp={(e) => e.key === " " && e.preventDefault()}
-                      aria-roledescription={
-                        dnd.enabled ? "draggable step" : undefined
-                      }
-                      aria-pressed={
-                        dnd.enabled ? barDrag?.opId === b.op.id : undefined
-                      }
-                      aria-label={`${b.op.name}, Job ${b.op.jobId}, ${fmtDay(b.start)}${st.late ? ", past due date" : ""}${dnd.enabled ? ". Press Space to move" : ""}`}
-                      className={cn(
-                        "absolute z-20 flex items-center gap-1 overflow-hidden rounded-md px-1.5 text-left text-xs font-medium text-white transition-[filter] duration-150 hover:brightness-110",
-                        st.hold
-                          ? "bg-muted-foreground text-background"
-                          : st.late
-                            ? "bg-bad"
-                            : st.inProgress
-                              ? "bg-warning pattern-stripes text-foreground"
-                              : "bg-scheduled",
-                        st.hold && st.late && "ring-2 ring-bad",
-                        st.ooo && "shadow-[inset_3px_0_0_var(--bad)]",
-                        st.pushed && "outline-2 outline-bad outline-dashed",
-                        clipL && "rounded-l-none",
-                        clipR && "rounded-r-none",
-                        dnd.enabled &&
-                          "cursor-grab touch-pan-y active:cursor-grabbing",
-                        ((barDrag && barDrag.opId === b.op.id) || jobDrag) &&
-                          "opacity-25",
-                        dnd.proposed[b.op.id] && "opacity-45"
-                      )}
-                      style={{ left: g.x, width: g.w, top: g.y, height: BAR }}
-                    >
-                      {st.late && (
-                        <IconAlertTriangle
-                          className="size-3 shrink-0"
-                          aria-hidden
-                        />
-                      )}
-                      {st.hold && (
-                        <IconPlayerPauseFilled
-                          className="size-3 shrink-0"
-                          aria-hidden
-                        />
-                      )}
-                      {inside && (
-                        <span className="min-w-0 truncate">{b.label}</span>
-                      )}
-                    </button>
-                  }
-                />
-                <TooltipContent className="flex-col items-start gap-0">
-                  <span className="font-medium">
-                    {b.op.name} · Job {b.op.jobId}
-                  </span>
-                  <span>
-                    {b.op.hours} h · {personName(data, b.op.personId)} ·{" "}
-                    {fmtDay(b.start)}
-                    {b.end !== b.start ? ` – ${fmtDay(b.end)}` : ""}
-                  </span>
-                  {st.ooo && (
-                    <span>
-                      out of order: starts before {st.ooo.name} ends
-                      {st.ooo.bookings[0]
-                        ? ` (${fmtDayNc(st.ooo.bookings[0].day)})`
-                        : " (not booked)"}
-                    </span>
-                  )}
-                  {data.materials
-                    .filter((m) => m.opId === b.op.id)
-                    .map((m) => (
-                      <span key={m.id}>
-                        {m.name}{" "}
-                        {m.state === "ordered"
-                          ? `ordered · ETA ${fmtDayNc(m.eta!)}`
-                          : m.state === "received"
-                            ? "here"
-                            : "not ordered"}
-                      </span>
-                    ))}
-                </TooltipContent>
-              </Tooltip>
-            )
-          })}
-
-          {/* Drag ghost: a dashed outline where the step would go, with a label that follows */}
-          {barDrag &&
-            barDrag.row === row.id &&
-            (() => {
-              const i = idx(barDrag.day)
-              if (i >= n || barDrag.day < days[0]) return null
-              const own = row.bars.find((b) => b.op.id === barDrag.opId)
-              const y = own ? (lane.get(own.op.id) ?? 0) * LANE + 3 : 3
-              const x = i * col + 2
-              const w = Math.max(10, barDrag.span * col - 4)
-              return (
-                <>
-                  <span
-                    aria-hidden
-                    className={cn(
-                      "pointer-events-none absolute z-40 rounded-md border-2 border-dashed",
-                      barDrag.refused
-                        ? "border-bad bg-bad/10"
-                        : "border-foreground/60 bg-foreground/[0.06]"
-                    )}
-                    data-drag-ghost=""
-                    style={{ left: x, width: w, top: y, height: BAR }}
-                  />
-                </>
-              )
-            })()}
-          {jobDrag &&
-            row.bars.map((b, k) => {
-              if (!inStrip(b)) return null
-              const g = geo(b)
-              const ns = addWorkingDays(b.start, jobDrag.delta)
-              const i = idx(ns)
-              if (i >= n || ns < days[0]) return null
-              const x = i * col + 2
-              return (
-                <span key={`ghost-${b.op.id}`}>
-                  <span
-                    aria-hidden
-                    className={cn(
-                      "pointer-events-none absolute z-40 rounded-md border-2 border-dashed",
-                      jobDrag.refused
-                        ? "border-bad bg-bad/10"
-                        : "border-foreground/60 bg-foreground/[0.06]"
-                    )}
-                    data-drag-ghost={k === 0 ? "" : undefined}
-                    style={{ left: x, width: g.w, top: g.y, height: BAR }}
-                  />
-                </span>
-              )
-            })}
-
-          {/* Proposed: where a pending confirmation would put each step */}
-          {row.bars.map((b) => {
-            const to = dnd.proposed[b.op.id]
-            if (!to) return null
-            const i = idx(to)
-            if (i >= n || to < days[0]) return null
-            const g = geo(b)
-            return (
-              <span
-                key={`proposed-${b.op.id}`}
+              <svg
+                className="pointer-events-none absolute inset-0 z-10 overflow-visible"
+                width={width}
+                height={height}
                 aria-hidden
-                className="pointer-events-none absolute z-40 rounded-md border-2 border-dashed border-foreground/70 bg-foreground/[0.07]"
-                style={{ left: i * col + 2, width: g.w, top: g.y, height: BAR }}
-              />
-            )
-          })}
+              >
+                <defs>
+                  <marker
+                    id={`arr-${uid}`}
+                    viewBox="0 0 6 6"
+                    refX="5"
+                    refY="3"
+                    markerWidth="6"
+                    markerHeight="6"
+                    orient="auto"
+                  >
+                    <path
+                      d="M0,0 L6,3 L0,6 z"
+                      className="fill-muted-foreground/80"
+                    />
+                  </marker>
+                  <marker
+                    id={`arr-bad-${uid}`}
+                    viewBox="0 0 6 6"
+                    refX="5"
+                    refY="3"
+                    markerWidth="6"
+                    markerHeight="6"
+                    orient="auto"
+                  >
+                    <path d="M0,0 L6,3 L0,6 z" className="fill-bad" />
+                  </marker>
+                </defs>
+                {groupBy === "job" &&
+                  row.bars.flatMap((b) =>
+                    b.op.after
+                      .map((pid) => row.bars.find((x) => x.op.id === pid))
+                      .filter((p): p is GanttBar => !!p)
+                      .filter((p) => inStrip(p) && inStrip(b))
+                      .map((p) => {
+                        const a = geo(p)
+                        const z = geo(b)
+                        const below = z.y > a.y
+                        const sx = Math.max(a.x + 4, a.x + a.w - 8)
+                        const sy = below ? a.y + BAR : a.y
+                        const ex = z.x + Math.min(8, z.w / 2)
+                        const ey = below ? z.y - 1 : z.y + BAR + 1
+                        const gap = below ? z.y - 3 : z.y + BAR + 3
+                        const ooo = b.state.ooo?.id === p.op.id
+                        const d =
+                          Math.abs(ex - sx) < 2
+                            ? `M${sx},${sy} V${ey}`
+                            : `M${sx},${sy} V${gap} H${ex} V${ey}`
+                        return (
+                          <path
+                            key={`${p.op.id}>${b.op.id}`}
+                            d={d}
+                            fill="none"
+                            strokeWidth={ooo ? 1.5 : 1}
+                            strokeLinejoin="round"
+                            strokeDasharray={ooo ? "3 2" : undefined}
+                            // Ordinary links appear for the row in hand; a broken order always shows.
+                            className={
+                              ooo
+                                ? "stroke-bad"
+                                : "stroke-muted-foreground/60 opacity-0 transition-opacity duration-150 group-focus-within/row:opacity-100 group-hover/row:opacity-100"
+                            }
+                            markerEnd={`url(#${ooo ? "arr-bad" : "arr"}-${uid})`}
+                          />
+                        )
+                      })
+                  )}
+                {row.markers.map((m) => {
+                  const bar = row.bars.find((b) => b.op.id === m.opId)
+                  const i = idx(m.day)
+                  if (!bar || !inStrip(bar) || i >= n || m.day < days[0])
+                    return null
+                  const mx = i * col + 5
+                  const my = lanesH + 8
+                  const g = geo(bar)
+                  const bx = Math.min(Math.max(mx, g.x + 6), g.x + g.w - 6)
+                  return (
+                    <path
+                      key={m.name}
+                      d={`M${mx},${my} H${bx} V${g.y + BAR}`}
+                      fill="none"
+                      strokeDasharray="1 3"
+                      strokeLinecap="round"
+                      strokeWidth={1.25}
+                      className={
+                        m.late ? "stroke-bad" : "stroke-muted-foreground"
+                      }
+                    />
+                  )
+                })}
+              </svg>
 
-          {/* Material markers, on their own line under the bars */}
-          {row.markers.map((m) => {
-            const i = idx(m.day)
-            const y = lanesH + 8
-            if (m.day < v0 || m.day > v1) return null // pinned to the edge below
-            return (
-              <span key={m.name}>
-                <Tooltip>
-                  <TooltipTrigger
-                    render={
+              {/* Bars */}
+              {row.bars.map((b) => {
+                if (b.end < days[0] || b.start > days[n - 1]) return null
+                const g = geo(b)
+                const st = b.state
+                const iconsW =
+                  (st.late ? 14 : 0) + (st.ooo ? 14 : 0) + (st.hold ? 14 : 0)
+                // The name always lives in the bar, cut with an ellipsis when short; the
+                // tooltip carries the full name. Only slivers too thin for text stay bare.
+                const inside = g.w >= iconsW + 28
+                const clipL = b.start < days[0]
+                const clipR = b.end > days[n - 1]
+                return (
+                  <Tooltip key={b.op.id}>
+                    <TooltipTrigger
+                      render={
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (dnd.consumeClick()) return
+                            onAsk(`Tell me about job ${b.op.jobId}`)
+                          }}
+                          onPointerDown={(e) => dnd.barDown(e, b, row.id)}
+                          onKeyDown={(e) => dnd.barKey(e, b, row.id)}
+                          onKeyUp={(e) => e.key === " " && e.preventDefault()}
+                          aria-roledescription={
+                            dnd.enabled ? "draggable step" : undefined
+                          }
+                          aria-pressed={
+                            dnd.enabled ? barDrag?.opId === b.op.id : undefined
+                          }
+                          aria-label={`${b.op.name}, Job ${b.op.jobId}, ${fmtDay(b.start)}${st.late ? ", past due date" : ""}${dnd.enabled ? ". Press Space to move" : ""}`}
+                          className={cn(
+                            "absolute z-20 flex items-center gap-1 overflow-hidden rounded-md px-1.5 text-left text-xs font-medium text-white transition-[filter] duration-150 hover:brightness-110",
+                            st.hold
+                              ? "bg-muted-foreground text-background"
+                              : st.late
+                                ? "bg-bad"
+                                : st.inProgress
+                                  ? "bg-warning pattern-stripes text-foreground"
+                                  : "bg-scheduled",
+                            st.hold && st.late && "ring-2 ring-bad",
+                            st.ooo && "shadow-[inset_3px_0_0_var(--bad)]",
+                            st.pushed && "outline-2 outline-bad outline-dashed",
+                            clipL && "rounded-l-none",
+                            clipR && "rounded-r-none",
+                            dnd.enabled &&
+                              "cursor-grab touch-pan-y active:cursor-grabbing",
+                            ((barDrag && barDrag.opId === b.op.id) ||
+                              jobDrag) &&
+                              "opacity-25",
+                            dnd.proposed[b.op.id] && "opacity-45"
+                          )}
+                          style={{
+                            left: g.x,
+                            width: g.w,
+                            top: g.y,
+                            height: BAR,
+                          }}
+                        >
+                          {st.late && (
+                            <IconAlertTriangle
+                              className="size-3 shrink-0"
+                              aria-hidden
+                            />
+                          )}
+                          {st.hold && (
+                            <IconPlayerPauseFilled
+                              className="size-3 shrink-0"
+                              aria-hidden
+                            />
+                          )}
+                          {inside && (
+                            <span className="min-w-0 truncate">{b.label}</span>
+                          )}
+                        </button>
+                      }
+                    />
+                    <TooltipContent className="flex-col items-start gap-0">
+                      <span className="font-medium">
+                        {b.op.name} · Job {b.op.jobId}
+                      </span>
+                      <span>
+                        {b.op.hours} h · {personName(data, b.op.personId)} ·{" "}
+                        {fmtDay(b.start)}
+                        {b.end !== b.start ? ` – ${fmtDay(b.end)}` : ""}
+                      </span>
+                      {st.ooo && (
+                        <span>
+                          out of order: starts before {st.ooo.name} ends
+                          {st.ooo.bookings[0]
+                            ? ` (${fmtDayNc(st.ooo.bookings[0].day)})`
+                            : " (not booked)"}
+                        </span>
+                      )}
+                      {data.materials
+                        .filter((m) => m.opId === b.op.id)
+                        .map((m) => (
+                          <span key={m.id}>
+                            {m.name}{" "}
+                            {m.state === "ordered"
+                              ? `ordered · ETA ${fmtDayNc(m.eta!)}`
+                              : m.state === "received"
+                                ? "here"
+                                : "not ordered"}
+                          </span>
+                        ))}
+                    </TooltipContent>
+                  </Tooltip>
+                )
+              })}
+
+              {/* Drag ghost: a dashed outline where the step would go, with a label that follows */}
+              {barDrag &&
+                barDrag.row === row.id &&
+                (() => {
+                  const i = idx(barDrag.day)
+                  if (i >= n || barDrag.day < days[0]) return null
+                  const own = row.bars.find((b) => b.op.id === barDrag.opId)
+                  const y = own
+                    ? (lane.get(own.op.id) ?? 0) * LANE + BAR_Y
+                    : BAR_Y
+                  const x = i * col + 2
+                  const w = Math.max(10, barDrag.span * col - 4)
+                  return (
+                    <>
                       <span
+                        aria-hidden
                         className={cn(
-                          "absolute z-30 size-2.5 rounded-full ring-2 ring-[var(--gantt-bg)]",
-                          m.late ? "bg-bad" : "bg-foreground",
-                          !m.ordered &&
-                            "border border-dashed border-foreground bg-[var(--gantt-bg)]"
+                          "pointer-events-none absolute z-40 rounded-md border-2 border-dashed",
+                          barDrag.refused
+                            ? "border-bad bg-bad/10"
+                            : "border-foreground/60 bg-foreground/[0.06]"
                         )}
-                        style={{ left: i * col, top: y - 5 }}
+                        data-drag-ghost=""
+                        style={{ left: x, width: w, top: y, height: BAR }}
                       />
-                    }
+                    </>
+                  )
+                })()}
+              {jobDrag &&
+                row.bars.map((b, k) => {
+                  if (!inStrip(b)) return null
+                  const g = geo(b)
+                  const ns = addWorkingDays(b.start, jobDrag.delta)
+                  const i = idx(ns)
+                  if (i >= n || ns < days[0]) return null
+                  const x = i * col + 2
+                  return (
+                    <span key={`ghost-${b.op.id}`}>
+                      <span
+                        aria-hidden
+                        className={cn(
+                          "pointer-events-none absolute z-40 rounded-md border-2 border-dashed",
+                          jobDrag.refused
+                            ? "border-bad bg-bad/10"
+                            : "border-foreground/60 bg-foreground/[0.06]"
+                        )}
+                        data-drag-ghost={k === 0 ? "" : undefined}
+                        style={{ left: x, width: g.w, top: g.y, height: BAR }}
+                      />
+                    </span>
+                  )
+                })}
+
+              {/* Proposed: where a pending confirmation would put each step */}
+              {row.bars.map((b) => {
+                const to = dnd.proposed[b.op.id]
+                if (!to) return null
+                const i = idx(to)
+                if (i >= n || to < days[0]) return null
+                const g = geo(b)
+                return (
+                  <span
+                    key={`proposed-${b.op.id}`}
+                    aria-hidden
+                    className="pointer-events-none absolute z-40 rounded-md border-2 border-dashed border-foreground/70 bg-foreground/[0.07]"
+                    style={{
+                      left: i * col + 2,
+                      width: g.w,
+                      top: g.y,
+                      height: BAR,
+                    }}
                   />
-                  <TooltipContent>
-                    {m.ordered
-                      ? `${m.name}: ETA ${fmtDay(m.day)}, needed at ${data.ops[m.opId!]?.name}${m.late ? ", holds the job past its due date" : ""}`
-                      : `${m.name}: not ordered yet, waits until ${fmtDay(m.day)}, needed at ${data.ops[m.opId!]?.name}`}
-                  </TooltipContent>
-                </Tooltip>
-                <span
-                  className="absolute z-30 rounded px-1 text-[11px] leading-4 whitespace-nowrap text-muted-foreground"
-                  style={{
-                    left: i * col + 12,
-                    top: y - 8,
-                    background: "var(--gantt-bg)",
-                  }}
-                >
-                  {m.name} · {fmtDayNc(m.day)}
-                </span>
-              </span>
-            )
-          })}
+                )
+              })}
+
+              {/* Material markers, on their own line under the bars */}
+              {row.markers.map((m) => {
+                const i = idx(m.day)
+                const y = lanesH + 8
+                if (m.day < v0 || m.day > v1) return null // pinned to the edge below
+                return (
+                  <span key={m.name}>
+                    <Tooltip>
+                      <TooltipTrigger
+                        render={
+                          <span
+                            className={cn(
+                              "absolute z-30 size-2.5 rounded-full ring-2 ring-[var(--gantt-bg)]",
+                              m.late ? "bg-bad" : "bg-foreground",
+                              !m.ordered &&
+                                "border border-dashed border-foreground bg-[var(--gantt-bg)]"
+                            )}
+                            style={{ left: i * col, top: y - 5 }}
+                          />
+                        }
+                      />
+                      <TooltipContent>
+                        {m.ordered
+                          ? `${m.name}: ETA ${fmtDay(m.day)}, needed at ${data.ops[m.opId!]?.name}${m.late ? ", holds the job past its due date" : ""}`
+                          : `${m.name}: not ordered yet, waits until ${fmtDay(m.day)}, needed at ${data.ops[m.opId!]?.name}`}
+                      </TooltipContent>
+                    </Tooltip>
+                    <span
+                      className="absolute z-30 rounded px-1 text-[11px] leading-4 whitespace-nowrap text-muted-foreground"
+                      style={{
+                        left: i * col + 12,
+                        top: y - 8,
+                        background: "var(--gantt-bg)",
+                      }}
+                    >
+                      {m.name} · {fmtDayNc(m.day)}
+                    </span>
+                  </span>
+                )
+              })}
+            </div>
+          )}
         </div>
 
         {/* Things outside the window, pinned to its edges on the bottom line */}
-        {row.markers
-          .filter((m) => m.day < v0 || m.day > v1)
-          .map((m) => {
-            const after = m.day > v1
-            return (
-              <span
-                key={m.name}
-                className="absolute z-30 flex items-center gap-1 rounded px-1 text-[11px] whitespace-nowrap text-muted-foreground"
-                style={{
-                  top: lanesH + 1,
-                  background: "var(--gantt-bg)",
-                  ...(after
-                    ? { right: dueOut === "after" ? 136 : 4 }
-                    : { left: dueOut === "before" ? 136 : 4 }),
-                }}
-              >
-                {!after && "← "}
-                <IconPackage className="size-3" aria-hidden /> {m.name}{" "}
-                {fmtDayNc(m.day)}
-                {after && " →"}
-              </span>
-            )
-          })}
+        {!collapsed &&
+          row.markers
+            .filter((m) => m.day < v0 || m.day > v1)
+            .map((m) => {
+              const after = m.day > v1
+              return (
+                <span
+                  key={m.name}
+                  className="absolute z-30 flex items-center gap-1 rounded px-1 text-[11px] whitespace-nowrap text-muted-foreground"
+                  style={{
+                    top: HEAD + lanesH + 1,
+                    background: "var(--gantt-bg)",
+                    ...(after
+                      ? { right: dueOut === "after" ? 136 : 4 }
+                      : { left: dueOut === "before" ? 136 : 4 }),
+                  }}
+                >
+                  {!after && "← "}
+                  <IconPackage className="size-3" aria-hidden /> {m.name}{" "}
+                  {fmtDayNc(m.day)}
+                  {after && " →"}
+                </span>
+              )
+            })}
         {dueOut && (
           <span
             className={cn(
@@ -2012,7 +2263,10 @@ function GanttRowView({
               rowLate ? "text-bad" : "text-muted-foreground",
               dueOut === "after" ? "right-0" : "left-0"
             )}
-            style={{ top: lanesH + 1, background: "var(--gantt-bg)" }}
+            style={{
+              top: collapsed ? HEAD / 2 - 8 : HEAD + lanesH + 1,
+              background: "var(--gantt-bg)",
+            }}
           >
             {dueOut === "after"
               ? `due ${fmtDay(row.due!)} →`

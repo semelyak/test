@@ -75,7 +75,8 @@ export type ShopData = {
 export type Change =
   | { kind: "absence"; personId: string; days: ISODate[] }
   | { kind: "reassign"; opId: string; to?: string }
-  | { kind: "move"; opId: string; to: ISODate }
+  /** Start the step on `to`; with `days`, spread its hours over that many working days (a resize). */
+  | { kind: "move"; opId: string; to: ISODate; days?: number }
   | { kind: "hold"; opId: string; reason?: string }
   | { kind: "priority"; jobId: string; priority: Priority }
   | { kind: "createJob"; job: Job; ops: Operation[] }
@@ -124,6 +125,10 @@ export type WidgetSpec =
       title?: string
       /** Row order the user dragged into place, kept per grouping (row ids). */
       rowOrder?: Partial<Record<GroupBy, string[]>>
+      /** Groups folded to their summary strip, per grouping. */
+      collapsed?: Partial<Record<GroupBy, string[]>>
+      /** Render with the ReUI Gantt component instead of our own. */
+      engine?: "reui"
     }
   | { type: "attention"; severity: "all" | "critical" }
   | { type: "people"; show: "now" | "today" }

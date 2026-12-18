@@ -22,6 +22,7 @@ import { applyChanges, loadRows, viewDays } from "@/lib/shop"
 import { useShop } from "@/lib/store"
 import type { BoardTile, GroupBy, WidgetSpec } from "@/lib/types"
 import { WidgetFrame, type Place } from "./widget-frame"
+import { ReuiGantt } from "@/components/shop/widgets/gantt-reui"
 import { Gantt } from "./widgets/gantt"
 import { KpiTiles } from "./widgets/kpis"
 import { LoadGrid } from "./widgets/load-grid"
@@ -112,23 +113,43 @@ export function Widget({
       body = <LoadGrid data={data} spec={spec} place={place} />
       break
     case "gantt":
-      body = (
-        <Gantt
-          key={`${spec.range}|${spec.window?.from ?? ""}|${spec.window?.to ?? ""}`}
-          data={data}
-          spec={spec}
-          place={place}
-          // Bars move on the board and in chat answers; cards and previews stay read-only.
-          draggable={place !== "card" && !overlayPlanId}
-          // On the board a reordered list is saved with the tile.
-          onReorder={
-            tile
-              ? (groupBy, ids) =>
-                  set({ rowOrder: { ...spec.rowOrder, [groupBy]: ids } })
-              : undefined
-          }
-        />
-      )
+      // On the board the Gantt is ReUI's; chat answers keep our compact preview,
+      // which can draw a pending plan's proposed moves.
+      body =
+        place === "board" || spec.engine === "reui" ? (
+          <ReuiGantt
+            data={data}
+            spec={spec}
+            onCollapse={
+              tile
+                ? (groupBy, ids) =>
+                    set({ collapsed: { ...spec.collapsed, [groupBy]: ids } })
+                : undefined
+            }
+          />
+        ) : (
+          <Gantt
+            key={`${spec.range}|${spec.window?.from ?? ""}|${spec.window?.to ?? ""}`}
+            data={data}
+            spec={spec}
+            place={place}
+            // Bars move on the board and in chat answers; cards and previews stay read-only.
+            draggable={place !== "card" && !overlayPlanId}
+            // On the board a reordered list is saved with the tile.
+            onReorder={
+              tile
+                ? (groupBy, ids) =>
+                    set({ rowOrder: { ...spec.rowOrder, [groupBy]: ids } })
+                : undefined
+            }
+            onCollapse={
+              tile
+                ? (groupBy, ids) =>
+                    set({ collapsed: { ...spec.collapsed, [groupBy]: ids } })
+                : undefined
+            }
+          />
+        )
       break
     case "attention":
       body = <Attention spec={spec} />
@@ -199,7 +220,6 @@ export function Widget({
       menu={menu}
       place={place}
       // The Gantt is tall: keep its title and date controls in reach while scrolling.
-      stickyHead={spec.type === "gantt" && place === "board"}
     >
       {body}
     </WidgetFrame>
