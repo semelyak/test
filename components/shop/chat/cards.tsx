@@ -3,6 +3,7 @@
 import {
   IconBolt,
   IconCalendarCheck,
+  IconCalendarEvent,
   IconCalendarX,
   IconCheck,
   IconX,
@@ -31,7 +32,7 @@ export function PlanCard({ planId }: { planId: string }) {
   const [head, ...changes] = plan.lines
   const lines = all ? changes : changes.slice(0, 6)
   return (
-    <div className="rounded-xl bg-background p-4 dark:bg-background/50">
+    <div>
       <div className="mb-2 flex items-center gap-2 text-xs text-muted-foreground">
         <IconBolt className="size-3.5" aria-hidden />
         Plan
@@ -60,18 +61,28 @@ export function PlanCard({ planId }: { planId: string }) {
       {head && !plan.title.startsWith(head) && (
         <p className="mt-1 text-[13px] text-muted-foreground">{head}</p>
       )}
-      <ul className="mt-3 flex flex-col divide-y divide-foreground/[0.06] text-sm">
+      {/* One line per change: what moves (underlined, it's a thing you can look up), then where. */}
+      <ul className="mt-3 flex flex-col gap-2 text-sm">
         {lines.map((l) => {
           const [what, change] = l.split(": ")
           return (
-            <li
-              key={l}
-              className="flex flex-wrap items-baseline gap-x-2 py-1.5"
-            >
-              <span className="text-muted-foreground">
-                {change ? what : ""}
+            <li key={l} className="flex items-start gap-2.5">
+              <IconCalendarEvent
+                aria-hidden
+                className="mt-0.5 size-4 shrink-0 text-muted-foreground"
+              />
+              <span className="min-w-0 text-pretty">
+                {change ? (
+                  <>
+                    <span className="underline decoration-foreground/30 underline-offset-[3px]">
+                      {what}
+                    </span>{" "}
+                    <span className="text-muted-foreground">·</span> {change}
+                  </>
+                ) : (
+                  what
+                )}
               </span>
-              <span className="font-medium">{change ?? what}</span>
             </li>
           )
         })}
@@ -130,36 +141,35 @@ export function PlanConfirm({
   const rest = plan.effect.replace(/^\d+ change\(s\)\s*(·\s*)?/, "")
   const detail = rest && rest.charAt(0).toUpperCase() + rest.slice(1)
   return (
-    <div
-      role="group"
-      aria-label="Confirm plan"
-      className="flex flex-wrap items-center gap-x-4 gap-y-3 rounded-xl p-3 pl-4 ring-1 ring-foreground/15 ring-inset"
-    >
-      <div className="min-w-0 flex-1 basis-56">
-        <p className="text-sm font-medium">
+    <div role="group" aria-label="Confirm plan" className="flex flex-col gap-3">
+      <p className="text-sm text-pretty">
+        <span className="font-medium">
           {n ? `Apply ${n} change${n === 1 ? "" : "s"}?` : "Apply this plan?"}
-        </p>
-        {detail && (
-          <p className="mt-0.5 text-[13px] leading-5 text-pretty text-muted-foreground">
-            {detail}
-          </p>
-        )}
-      </div>
-      <div className="ml-auto flex gap-2">
+        </span>
+        {detail && <span className="text-muted-foreground"> {detail}.</span>}
+      </p>
+      {/* The decision gets the full width: two equal buttons, the safe one first. */}
+      <div
+        className={cn("grid gap-2", onCancel ? "grid-cols-2" : "grid-cols-1")}
+      >
         {onCancel && (
           <Button
-            variant="ghost"
+            variant="outline"
             onClick={onCancel}
             className="active:scale-[0.97]"
           >
-            Cancel
+            <IconX data-icon="inline-start" />
+            Not now
           </Button>
         )}
         <Button onClick={onApply} className="active:scale-[0.97]">
-          <IconBolt data-icon="inline-start" />
+          <IconCheck data-icon="inline-start" />
           Apply
         </Button>
       </div>
+      <p className="text-xs text-muted-foreground">
+        Need another option? Just ask.
+      </p>
     </div>
   )
 }
@@ -168,12 +178,7 @@ export function FitCard({ fit }: { fit: FitResult }) {
   const data = useShop((s) => s.data)
   const Icon = fit.feasible ? IconCalendarCheck : IconCalendarX
   return (
-    <div
-      className={cn(
-        "flex gap-3 rounded-xl p-4 text-sm",
-        fit.feasible ? "bg-ok/[0.07]" : "bg-bad/[0.07]"
-      )}
-    >
+    <div className="flex gap-3 text-sm">
       <Icon
         className={cn("size-5 shrink-0", fit.feasible ? "text-ok" : "text-bad")}
       />

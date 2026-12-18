@@ -22,7 +22,7 @@ import { applyChanges, loadRows, viewDays } from "@/lib/shop"
 import { useShop } from "@/lib/store"
 import type { BoardTile, GroupBy, WidgetSpec } from "@/lib/types"
 import { WidgetFrame, type Place } from "./widget-frame"
-import { ReuiGantt } from "@/components/shop/widgets/gantt-reui"
+import { GanttViewMenu, ReuiGantt } from "@/components/shop/widgets/gantt-reui"
 import { KpiTiles } from "./widgets/kpis"
 import { LoadGrid } from "./widgets/load-grid"
 import { Attention, JobsList, People } from "./widgets/small"
@@ -324,6 +324,8 @@ function Settings({
             onChange={(groupBy) => set({ groupBy })}
           />
           {/* No Range here: the Gantt's own toolbar picks the period and scale. */}
+          <DropdownMenuSeparator />
+          <GanttViewMenu value={spec.view} onChange={(view) => set({ view })} />
         </>
       )
     case "attention":

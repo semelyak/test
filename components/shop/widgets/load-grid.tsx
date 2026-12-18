@@ -22,14 +22,17 @@ const fmtH = (h: number) => `${r1(h)} h`
 const TIGHT = 0.85
 
 /*
- * Names and totals stay put while the days scroll sideways underneath. Each pinned
- * cell paints the surface colour over the grid gap beside it, and casts a soft edge
- * shadow only while there is hidden content on that side.
+ * The answer sits next to the question: each name, then its week total, both pinned
+ * on the left while the days scroll sideways beside them. Pinned cells paint the
+ * surface over the grid gap; the totals column casts a soft edge shadow only while
+ * days are scrolled under it.
  */
+const NAME_W = 132
+const GAP = 6
 const PIN_L =
-  "sticky left-0 z-10 bg-(--grid-bg) shadow-[6px_0_0_var(--grid-bg)] group-data-[more-left]/lg:shadow-[6px_0_0_var(--grid-bg),14px_0_12px_-10px_rgb(0_0_0/0.16)]"
+  "sticky left-0 z-10 bg-(--grid-bg) shadow-[6px_0_0_var(--grid-bg)]"
 const PIN_R =
-  "sticky right-0 z-10 bg-(--grid-bg) pl-2 shadow-[-6px_0_0_var(--grid-bg)] group-data-[more-right]/lg:shadow-[-6px_0_0_var(--grid-bg),-14px_0_12px_-10px_rgb(0_0_0/0.16)]"
+  "sticky left-[138px] z-10 bg-(--grid-bg) pr-3 shadow-[6px_0_0_var(--grid-bg)] group-data-[more-left]/lg:shadow-[6px_0_0_var(--grid-bg),14px_0_12px_-10px_rgb(0_0_0/0.16)]"
 
 /** Which sides of a horizontal scroller still have content out of view. */
 function useScrollEdges() {
@@ -93,10 +96,10 @@ function cellState(c: Cell) {
 export function LoadGrid({
   data,
   spec,
-  place = "board",
 }: {
   data: ShopData
   spec: Extract<WidgetSpec, { type: "load" }>
+  /** Where it's drawn; the framed grid looks the same everywhere. */
   place?: Place
 }) {
   const send = useShop((s) => s.send)
@@ -139,79 +142,93 @@ export function LoadGrid({
     send(`What's on ${row.label} on ${fmtDay(c.day)}?`)
 
   return (
-    <div
-      ref={scroller}
-      data-more-left={edges.left || undefined}
-      data-more-right={edges.right || undefined}
-      className="group/lg overflow-x-auto overscroll-x-contain"
-      // Pinned columns cover what scrolls under them with the surface they sit on.
-      style={
-        {
-          "--grid-bg": place === "board" ? "var(--card)" : "var(--background)",
-        } as React.CSSProperties
-      }
-    >
+    // Framed like the Gantt: one rounded hairline around the grid, a header band on top.
+    <div className="overflow-hidden rounded-xl bg-card ring-1 ring-foreground/10">
       <div
-        className="grid min-w-[460px] gap-x-1.5 gap-y-1.5"
-        style={{
-          gridTemplateColumns: `minmax(96px, max-content) repeat(${days.length}, minmax(${colMin}px, 1fr)) minmax(76px, auto)`,
-        }}
+        ref={scroller}
+        data-more-left={edges.left || undefined}
+        data-more-right={edges.right || undefined}
+        className="group/lg overflow-x-auto overscroll-x-contain px-3 pt-2 pb-3"
+        // Pinned columns cover what scrolls under them with the surface they sit on.
+        style={
+          {
+            "--grid-bg": "var(--card)",
+          } as React.CSSProperties
+        }
       >
-        {/* Header */}
-        <div className={PIN_L} />
-        {days.map((d) => (
-          <div
-            key={d}
-            className={cn(
-              "flex h-6 flex-col items-center justify-end text-xs",
-              d === TODAY
-                ? "font-medium text-foreground"
-                : "text-muted-foreground"
+        <div
+          className="grid min-w-[460px] gap-y-1.5"
+          style={{
+            gridTemplateColumns: `${NAME_W}px 92px repeat(${days.length}, minmax(${colMin}px, 1fr))`,
+            columnGap: GAP,
+          }}
+        >
+          {/* Header */}
+          <div className={PIN_L} />
+          <div className={cn("flex h-6 items-end justify-end", PIN_R)}>
+            {capped ? (
+              <button
+                type="button"
+                onClick={() => setByFree((v) => !v)}
+                aria-pressed={byFree}
+                title={byFree ? "Back to the usual order" : "Most free first"}
+                className={cn(
+                  "flex items-center gap-0.5 rounded pl-1 text-xs outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50",
+                  byFree
+                    ? "font-medium text-foreground"
+                    : "text-muted-foreground"
+                )}
+              >
+                {totalLabel}
+                <IconArrowDown
+                  aria-hidden
+                  className={cn(
+                    "size-3 transition-opacity duration-150",
+                    byFree ? "opacity-100" : "opacity-40"
+                  )}
+                />
+              </button>
+            ) : (
+              <span className="text-xs text-muted-foreground">
+                {totalLabel}
+              </span>
             )}
-          >
-            {fmtCol(d)}
-            {d > FIRM_UNTIL && <span className="text-[10px]">tentative</span>}
           </div>
-        ))}
-        <div className={cn("flex h-6 items-end justify-end", PIN_R)}>
-          {capped ? (
-            <button
-              type="button"
-              onClick={() => setByFree((v) => !v)}
-              aria-pressed={byFree}
-              title={byFree ? "Back to the usual order" : "Most free first"}
+
+          {days.map((d) => (
+            <div
+              key={d}
               className={cn(
-                "flex items-center gap-0.5 rounded pl-1 text-xs outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50",
-                byFree ? "font-medium text-foreground" : "text-muted-foreground"
+                "flex h-6 flex-col items-center justify-end text-xs",
+                d === TODAY
+                  ? "font-medium text-foreground"
+                  : "text-muted-foreground"
               )}
             >
-              {totalLabel}
-              <IconArrowDown
+              {fmtCol(d)}
+              {d > FIRM_UNTIL && <span className="text-[10px]">tentative</span>}
+            </div>
+          ))}
+          {/* The header band ends on a hairline that runs to the frame's edges. */}
+          <div
+            aria-hidden
+            className="col-span-full -mx-3 mt-1 mb-1.5 h-px bg-foreground/[0.08]"
+          />
+
+          {unassigned && (
+            <>
+              <UnassignedRow row={unassigned} onAsk={ask} />
+              <div
                 aria-hidden
-                className={cn(
-                  "size-3 transition-opacity duration-150",
-                  byFree ? "opacity-100" : "opacity-40"
-                )}
+                className="col-span-full my-1 h-px bg-foreground/[0.06]"
               />
-            </button>
-          ) : (
-            <span className="text-xs text-muted-foreground">{totalLabel}</span>
+            </>
           )}
+
+          {people.map((row) => (
+            <PersonRow key={row.id} row={row} percent={percent} onAsk={ask} />
+          ))}
         </div>
-
-        {unassigned && (
-          <>
-            <UnassignedRow row={unassigned} onAsk={ask} />
-            <div
-              aria-hidden
-              className="col-span-full my-1 h-px bg-foreground/[0.06]"
-            />
-          </>
-        )}
-
-        {people.map((row) => (
-          <PersonRow key={row.id} row={row} percent={percent} onAsk={ask} />
-        ))}
       </div>
     </div>
   )
@@ -253,6 +270,7 @@ function PersonRow({
       <RowLabel title={row.label}>
         <span className="truncate">{row.label}</span>
       </RowLabel>
+      <WeekCell wk={wk} capped={row.capped} percent={percent} />
       {row.cells.map((c) => {
         const state = cellState(c)
         const cap = c.capacity
@@ -351,7 +369,6 @@ function PersonRow({
           </Tooltip>
         )
       })}
-      <WeekCell wk={wk} capped={row.capped} percent={percent} />
     </>
   )
 }
@@ -420,6 +437,17 @@ function UnassignedRow({
       <RowLabel title={row.label}>
         <span className="truncate font-medium">{row.label}</span>
       </RowLabel>
+      <div
+        className={cn(
+          "flex h-8 flex-col items-end justify-center gap-0.5 tabular",
+          PIN_R
+        )}
+      >
+        <span className="text-xs leading-none font-medium">{fmtH(total)}</span>
+        <span className="text-[11px] leading-none text-muted-foreground">
+          to assign
+        </span>
+      </div>
       {row.cells.map((c) =>
         c.booked > 0 ? (
           <Tooltip key={c.day}>
@@ -447,17 +475,6 @@ function UnassignedRow({
           <div key={c.day} aria-hidden className="h-8" />
         )
       )}
-      <div
-        className={cn(
-          "flex h-8 flex-col items-end justify-center gap-0.5 tabular",
-          PIN_R
-        )}
-      >
-        <span className="text-xs leading-none font-medium">{fmtH(total)}</span>
-        <span className="text-[11px] leading-none text-muted-foreground">
-          to assign
-        </span>
-      </div>
     </>
   )
 }

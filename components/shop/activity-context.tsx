@@ -17,9 +17,9 @@ export function ActivityTab() {
       </p>
     )
   return (
-    // Same frame as the board: a white card on the canvas, rows split by hairlines.
-    <div className="px-4 pt-1 pb-6">
-      <ul className="divide-y divide-foreground/[0.06] rounded-2xl bg-card shadow-[0_1px_2px_rgb(0_0_0/0.03)] dark:shadow-none">
+    // One surface: rows split by hairlines, no card around them.
+    <div className="pt-1 pb-6">
+      <ul className="divide-y divide-foreground/[0.07] border-y border-foreground/[0.07]">
         {log.map((l) => {
           const canUndo =
             l.status === "ok" &&
@@ -109,7 +109,7 @@ function Panel({
   children: React.ReactNode
 }) {
   return (
-    <section className="rounded-2xl bg-card p-5 shadow-[0_1px_2px_rgb(0_0_0/0.03)] dark:shadow-none">
+    <section className="border-t border-foreground/[0.07] py-5">
       <header className="mb-3 flex items-center gap-3">
         <h3 className="min-w-0 flex-1 truncate font-heading text-base leading-5 tracking-tight">
           <span className="font-medium">{title}</span>
@@ -131,7 +131,7 @@ export function ContextTab() {
   const chip =
     "inline-flex items-center gap-1 rounded-full bg-foreground/[0.05] px-2.5 py-1 text-xs"
   return (
-    <div className="flex flex-col gap-4 px-4 pt-1 pb-6 text-sm">
+    <div className="flex flex-col pt-1 pb-6 text-sm">
       <Panel
         title={chat?.title ?? "New chat"}
         scope={`${messages} message${messages === 1 ? "" : "s"}, ${turns} turn${turns === 1 ? "" : "s"}`}

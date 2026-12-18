@@ -48,6 +48,8 @@ type State = {
   activeForm: Record<string, string | undefined> // chatId → live form
   catchUp: { items: CatchUpItem[]; dismissed: boolean; lastHere: string }
   paletteOpen: boolean
+  /** "add" opens the menu on the blocks you can add to the board. */
+  paletteMode: "all" | "add"
   answering: string | null // chat id with an answer in progress
   highlightCardId?: string
   expanded: Record<string, boolean>
@@ -60,7 +62,7 @@ type State = {
   }[]
 
   setTab: (t: Tab) => void
-  setPaletteOpen: (o: boolean) => void
+  setPaletteOpen: (o: boolean, mode?: "all" | "add") => void
   send: (text: string, via?: ChatMessage["via"]) => void
   runAction: (chatId: string, msgId: string, actionId: string) => void
   undo: (logId: string) => void
@@ -327,6 +329,7 @@ export const useShop = create<State>((set, get) => {
     log: seedLog(),
     catchUp: { items: seedCatchUp(), dismissed: false, lastHere: "14 h ago" },
     paletteOpen: false,
+    paletteMode: "all",
     answering: null,
     expanded: {},
     toggleExpanded: (id) =>
@@ -347,7 +350,8 @@ export const useShop = create<State>((set, get) => {
     ],
 
     setTab: (tab) => set({ tab }),
-    setPaletteOpen: (paletteOpen) => set({ paletteOpen }),
+    setPaletteOpen: (paletteOpen, mode = "all") =>
+      set(paletteOpen ? { paletteOpen, paletteMode: mode } : { paletteOpen }),
 
     send: (text, via) => {
       const t = text.trim()

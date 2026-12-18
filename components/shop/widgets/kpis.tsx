@@ -53,7 +53,8 @@ export function KpiTiles({
     },
   ]
   return (
-    <div className="grid grid-cols-2 gap-x-6 gap-y-5 @[640px]:grid-cols-4">
+    // Same frame as every data block (Load, Gantt): one rounded hairline, tiles inside.
+    <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-card p-1.5 ring-1 ring-foreground/10 @[640px]:grid-cols-4">
       {tiles.map((t) => {
         const on = t.value > 0
         const clickable = on && place !== "card"
@@ -64,8 +65,9 @@ export function KpiTiles({
             disabled={!clickable}
             onClick={() => send(t.ask)}
             className={cn(
-              "-m-2 flex flex-col items-start rounded-xl p-2 text-left transition-colors duration-150",
-              clickable && "hover:bg-foreground/[0.04] active:scale-[0.98]"
+              // A light tile at rest, a touch deeper on hover when it leads somewhere.
+              "flex flex-col items-start rounded-md bg-foreground/[0.035] px-4 py-3.5 text-left transition-[background-color,transform] duration-150 ease-out",
+              clickable && "hover:bg-foreground/[0.07] active:scale-[0.98]"
             )}
           >
             <span className="flex items-center gap-1.5 text-[13px] text-muted-foreground">

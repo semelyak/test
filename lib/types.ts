@@ -104,6 +104,28 @@ export type Plan = {
 
 export type GroupBy = "job" | "workCentre" | "person"
 
+/** The Gantt's view options, kept on its tile. */
+export type GanttViewSettings = {
+  /** Board only: fill the screen instead of a capped height. */
+  fullHeight: boolean
+  rowCheckboxes: boolean
+  summaryBars: boolean
+  zoomControl: boolean
+  offscreenIndicators: boolean
+  infiniteScroll: boolean
+  nowIndicator: boolean
+  offDays: boolean
+  dragCreate: boolean
+  displayScheduleHint: boolean
+  barLabel: "inside" | "outside" | "auto"
+  timelineLines: "vertical" | "both" | "none"
+  drag: boolean
+  resize: boolean
+  selectSlot: boolean
+  localeId: string
+  timeZoneId: string
+}
+
 export type WidgetSpec =
   | { type: "kpis"; range: Extract<RangeKey, "thisWeek" | "nextWeek"> }
   | {
@@ -129,6 +151,8 @@ export type WidgetSpec =
       collapsed?: Partial<Record<GroupBy, string[]>>
       /** Render with the ReUI Gantt component instead of our own. */
       engine?: "reui"
+      /** View options from the block's ⋯ menu (display, behaviour, style, region). */
+      view?: Partial<GanttViewSettings>
     }
   | { type: "attention"; severity: "all" | "critical" }
   | { type: "people"; show: "now" | "today" }

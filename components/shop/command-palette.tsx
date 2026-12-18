@@ -141,6 +141,7 @@ const EVENTS: [string, ShopCard][] = [
 
 export function CommandPalette() {
   const open = useShop((s) => s.paletteOpen)
+  const adding = useShop((s) => s.paletteMode === "add")
   const { setPaletteOpen, send, addTile } = useShop.getState()
 
   useEffect(() => {
@@ -162,22 +163,32 @@ export function CommandPalette() {
   return (
     <CommandDialog
       open={open}
-      onOpenChange={setPaletteOpen}
-      title="Command menu"
+      onOpenChange={(o) => setPaletteOpen(o)}
+      title={adding ? "Add a block" : "Command menu"}
       className="sm:max-w-lg"
     >
       <Command>
-        <CommandInput placeholder="Ask, add a view, or raise an event…" />
+        <CommandInput
+          placeholder={
+            adding
+              ? "Add a block to the board…"
+              : "Ask, add a view, or raise an event…"
+          }
+        />
         <CommandList className="max-h-[420px]">
           <CommandEmpty>Press Enter in the chat to ask anything.</CommandEmpty>
-          <CommandGroup heading="Ask">
-            {EXAMPLES.map((q) => (
-              <CommandItem key={q} onSelect={() => run(() => send(q))}>
-                {q}
-              </CommandItem>
-            ))}
-          </CommandGroup>
-          <CommandSeparator />
+          {!adding && (
+            <>
+              <CommandGroup heading="Ask">
+                {EXAMPLES.map((q) => (
+                  <CommandItem key={q} onSelect={() => run(() => send(q))}>
+                    {q}
+                  </CommandItem>
+                ))}
+              </CommandGroup>
+              <CommandSeparator />
+            </>
+          )}
           <CommandGroup heading="Add to board">
             {ADD.map(([label, spec]) => (
               <CommandItem
@@ -194,27 +205,31 @@ export function CommandPalette() {
               </CommandItem>
             ))}
           </CommandGroup>
-          <CommandSeparator />
-          <CommandGroup heading="Simulate an event (demo)">
-            {EVENTS.map(([label, card]) => (
-              <CommandItem
-                key={label}
-                onSelect={() =>
-                  run(() =>
-                    useShop.setState((s) => ({
-                      cards: [
-                        { ...card, id: `${card.type}-${Date.now()}` },
-                        ...s.cards,
-                      ],
-                      tab: "needs",
-                    }))
-                  )
-                }
-              >
-                {label}
-              </CommandItem>
-            ))}
-          </CommandGroup>
+          {!adding && (
+            <>
+              <CommandSeparator />
+              <CommandGroup heading="Simulate an event (demo)">
+                {EVENTS.map(([label, card]) => (
+                  <CommandItem
+                    key={label}
+                    onSelect={() =>
+                      run(() =>
+                        useShop.setState((s) => ({
+                          cards: [
+                            { ...card, id: `${card.type}-${Date.now()}` },
+                            ...s.cards,
+                          ],
+                          tab: "needs",
+                        }))
+                      )
+                    }
+                  >
+                    {label}
+                  </CommandItem>
+                ))}
+              </CommandGroup>
+            </>
+          )}
         </CommandList>
       </Command>
     </CommandDialog>

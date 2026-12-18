@@ -9,11 +9,9 @@ import {
   GanttNavPrev,
   GanttNavToday,
   GanttTitle,
-  GanttToolbar,
 } from "@/components/reui/gantt/gantt-nav"
 import type {
   GanttEvent,
-  GanttInteractions,
   GanttProposedUpdate,
   GanttResource,
   GanttSlotDraft,
@@ -23,29 +21,26 @@ import { GanttView } from "@/components/reui/gantt/gantt-view"
 import { addDays as addDaysDate, type Locale } from "date-fns"
 import { ar, de, es, fr, ja } from "date-fns/locale"
 
-import { Button } from "@/components/ui/button"
-import { Label } from "@/components/ui/label"
 import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover"
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
+  DropdownMenuCheckboxItem,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
+} from "@/components/ui/dropdown-menu"
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
-import { Switch } from "@/components/ui/switch"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import {
-  IconFoldDown,
-  IconFoldUp,
+  IconChevronDown,
   IconRefresh,
-  IconSettings,
+  IconSearch,
+  IconX,
 } from "@tabler/icons-react"
+
+import { cn } from "@/lib/utils"
 
 import {
   addDays,
@@ -58,9 +53,21 @@ import {
 } from "@/lib/dates"
 import { isLate, opEnd, opStart } from "@/lib/shop"
 import { useShop } from "@/lib/store"
-import type { GroupBy, Operation, ShopData, WidgetSpec } from "@/lib/types"
+import type {
+  GanttViewSettings,
+  GroupBy,
+  Operation,
+  ShopData,
+  WidgetSpec,
+} from "@/lib/types"
 
 /* ───────────── Our shop data → ReUI's tree and bars ───────────── */
+
+const ROWS_LABEL: Record<GroupBy, string> = {
+  job: "Jobs and steps",
+  workCentre: "Work centres",
+  person: "People",
+}
 
 /** "2026-12-07" → local midnight (bars are all-day, half-open). */
 const toDate = (iso: ISODate) => {
@@ -317,8 +324,9 @@ const TIME_ZONES: Array<{ id: string; label: string; value?: string }> = [
   { id: "kolkata", label: "Kolkata", value: "Asia/Kolkata" },
 ]
 
-/** Every toggle's default; the Reset button returns the demo here. */
-const SETTINGS_DEFAULTS = {
+/** Every option's default; "Reset to defaults" returns here. */
+export const GANTT_VIEW_DEFAULTS: GanttViewSettings = {
+  fullHeight: false,
   rowCheckboxes: false,
   summaryBars: true,
   zoomControl: true,
@@ -328,357 +336,158 @@ const SETTINGS_DEFAULTS = {
   offDays: true, // the shop is closed at weekends
   dragCreate: true,
   displayScheduleHint: true,
-  barLabel: "inside" as "inside" | "outside" | "auto",
-  timelineLines: "vertical" as "vertical" | "both" | "none",
-  interactions: { drag: true, resize: true, selectSlot: true },
+  barLabel: "inside",
+  timelineLines: "vertical",
+  drag: true,
+  resize: true,
+  selectSlot: true,
   localeId: "en",
   timeZoneId: "local",
 }
 
-/** One labeled switch row inside a settings tab. */
-function SettingSwitch({
-  id,
-  label,
-  checked,
-  onCheckedChange,
-}: {
-  id: string
-  label: string
-  checked: boolean
-  onCheckedChange: (value: boolean) => void
-}) {
-  return (
-    <div className="flex items-center justify-between gap-4 py-1">
-      <Label htmlFor={id} className="font-normal">
-        {label}
-      </Label>
-      <Switch id={id} checked={checked} onCheckedChange={onCheckedChange} />
-    </div>
-  )
-}
+type Flag = {
+  [K in keyof GanttViewSettings]: GanttViewSettings[K] extends boolean
+    ? K
+    : never
+}[keyof GanttViewSettings]
 
-/** One labeled radio row inside a settings tab. */
-function SettingRadio({
-  id,
+const DISPLAY: [Flag, string][] = [
+  ["rowCheckboxes", "Row checkboxes"],
+  ["summaryBars", "Summary bars"],
+  ["zoomControl", "Zoom control"],
+  ["offscreenIndicators", "Off-screen chips"],
+  ["infiniteScroll", "Infinite scroll"],
+  ["nowIndicator", "Now indicator"],
+  ["offDays", "Mark off days"],
+]
+const BEHAVIOR: [Flag, string][] = [
+  ["drag", "Drag to move"],
+  ["resize", "Resize"],
+  ["selectSlot", "Select slot"],
+  ["dragCreate", "Drag to create"],
+  ["displayScheduleHint", "Schedule hint"],
+]
+
+/**
+ * The Gantt's view options as items of its block menu (⋯): one submenu per group,
+ * the same groups ReUI's Settings popover had.
+ */
+export function GanttViewMenu({
   value,
-  label,
+  onChange,
 }: {
-  id: string
-  value: string
-  label: string
+  value?: Partial<GanttViewSettings>
+  onChange: (next: Partial<GanttViewSettings> | undefined) => void
 }) {
-  return (
-    <div className="flex items-center gap-2 py-0.5">
-      <RadioGroupItem value={value} id={id} />
-      <Label htmlFor={id} className="font-normal">
+  const v = { ...GANTT_VIEW_DEFAULTS, ...value }
+  const set = (patch: Partial<GanttViewSettings>) =>
+    onChange({ ...value, ...patch })
+  const flags = (list: [Flag, string][]) =>
+    list.map(([k, label]) => (
+      <DropdownMenuCheckboxItem
+        key={k}
+        checked={v[k]}
+        onCheckedChange={(on: boolean) => set({ [k]: on })}
+      >
         {label}
-      </Label>
-    </div>
-  )
-}
-
-/** One labeled select row - the language and time-zone pickers. */
-function SettingSelect({
-  id,
-  label,
-  value,
-  options,
-  onValueChange,
-}: {
-  id: string
-  label: string
-  value: string
-  options: Array<{ value: string; label: string }>
-  onValueChange: (value: string) => void
-}) {
+      </DropdownMenuCheckboxItem>
+    ))
   return (
-    <div className="flex items-center justify-between gap-4 py-1">
-      <Label htmlFor={id} className="font-normal">
-        {label}
-      </Label>
-      <Select value={value} onValueChange={(v) => v && onValueChange(v)}>
-        <SelectTrigger id={id} size="sm" className="w-36">
-          {/* Base UI's Value renders the raw value string by default; the
-              selected option's label reads better here. */}
-          <SelectValue>
-            {options.find((option) => option.value === value)?.label}
-          </SelectValue>
-        </SelectTrigger>
-        <SelectContent>
-          {options.map((option) => (
-            <SelectItem key={option.value} value={option.value}>
-              {option.label}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-    </div>
-  )
-}
-
-interface SettingsMenuProps {
-  rowCheckboxes: boolean
-  onRowCheckboxesChange: (value: boolean) => void
-  summaryBars: boolean
-  onSummaryBarsChange: (value: boolean) => void
-  zoomControl: boolean
-  onZoomControlChange: (value: boolean) => void
-  offscreenIndicators: boolean
-  onOffscreenIndicatorsChange: (value: boolean) => void
-  infiniteScroll: boolean
-  onInfiniteScrollChange: (value: boolean) => void
-  nowIndicator: boolean
-  onNowIndicatorChange: (value: boolean) => void
-  offDays: boolean
-  onOffDaysChange: (value: boolean) => void
-  dragCreate: boolean
-  onDragCreateChange: (value: boolean) => void
-  displayScheduleHint: boolean
-  onDisplayScheduleHintChange: (value: boolean) => void
-  barLabel: "inside" | "outside" | "auto"
-  onBarLabelChange: (value: "inside" | "outside" | "auto") => void
-  timelineLines: "vertical" | "both" | "none"
-  onTimelineLinesChange: (value: "vertical" | "both" | "none") => void
-  interactions: GanttInteractions
-  onInteractionsChange: (value: GanttInteractions) => void
-  localeId: string
-  onLocaleChange: (value: string) => void
-  timeZoneId: string
-  onTimeZoneChange: (value: string) => void
-  onReset: () => void
-}
-
-function SettingsMenu({
-  rowCheckboxes,
-  onRowCheckboxesChange,
-  summaryBars,
-  onSummaryBarsChange,
-  zoomControl,
-  onZoomControlChange,
-  offscreenIndicators,
-  onOffscreenIndicatorsChange,
-  infiniteScroll,
-  onInfiniteScrollChange,
-  nowIndicator,
-  onNowIndicatorChange,
-  offDays,
-  onOffDaysChange,
-  dragCreate,
-  onDragCreateChange,
-  displayScheduleHint,
-  onDisplayScheduleHintChange,
-  barLabel,
-  onBarLabelChange,
-  timelineLines,
-  onTimelineLinesChange,
-  interactions,
-  onInteractionsChange,
-  localeId,
-  onLocaleChange,
-  timeZoneId,
-  onTimeZoneChange,
-  onReset,
-}: SettingsMenuProps) {
-  return (
-    <Popover>
-      <PopoverTrigger
-        render={
-          <Button variant="outline" size="sm">
-            <IconSettings className="size-4" aria-hidden="true" />
-            Settings
-          </Button>
-        }
-      />
-      <PopoverContent align="end" className="w-80 p-0">
-        {/* Tabs keep every group one screen tall - no menu scrolling */}
-        <Tabs defaultValue="display">
-          <div className="border-b p-2">
-            <TabsList className="grid w-full grid-cols-4">
-              <TabsTrigger value="display">Display</TabsTrigger>
-              <TabsTrigger value="behavior">Behavior</TabsTrigger>
-              <TabsTrigger value="style">Style</TabsTrigger>
-              <TabsTrigger value="region">Region</TabsTrigger>
-            </TabsList>
-          </div>
-          <TabsContent value="display" className="space-y-0.5 p-3">
-            <SettingSwitch
-              id="gantt1-row-checkboxes"
-              label="Row checkboxes"
-              checked={rowCheckboxes}
-              onCheckedChange={onRowCheckboxesChange}
-            />
-            <SettingSwitch
-              id="gantt1-summary-bars"
-              label="Summary bars"
-              checked={summaryBars}
-              onCheckedChange={onSummaryBarsChange}
-            />
-            <SettingSwitch
-              id="gantt1-zoom-control"
-              label="Zoom control"
-              checked={zoomControl}
-              onCheckedChange={onZoomControlChange}
-            />
-            <SettingSwitch
-              id="gantt1-offscreen-chips"
-              label="Off-screen chips"
-              checked={offscreenIndicators}
-              onCheckedChange={onOffscreenIndicatorsChange}
-            />
-            <SettingSwitch
-              id="gantt1-infinite-scroll"
-              label="Infinite scroll"
-              checked={infiniteScroll}
-              onCheckedChange={onInfiniteScrollChange}
-            />
-            <SettingSwitch
-              id="gantt1-now-indicator"
-              label="Now indicator"
-              checked={nowIndicator}
-              onCheckedChange={onNowIndicatorChange}
-            />
-            <SettingSwitch
-              id="gantt1-off-days"
-              label="Mark off days"
-              checked={offDays}
-              onCheckedChange={onOffDaysChange}
-            />
-          </TabsContent>
-          <TabsContent value="behavior" className="space-y-0.5 p-3">
-            <SettingSwitch
-              id="gantt1-drag"
-              label="Drag to move"
-              checked={interactions.drag}
-              onCheckedChange={(checked) =>
-                onInteractionsChange({ ...interactions, drag: checked })
+    <>
+      <DropdownMenuCheckboxItem
+        checked={v.fullHeight}
+        onCheckedChange={(on: boolean) => set({ fullHeight: on })}
+      >
+        Full height
+      </DropdownMenuCheckboxItem>
+      <DropdownMenuSeparator />
+      <DropdownMenuSub>
+        <DropdownMenuSubTrigger>Display</DropdownMenuSubTrigger>
+        <DropdownMenuSubContent className="w-52">
+          {flags(DISPLAY)}
+        </DropdownMenuSubContent>
+      </DropdownMenuSub>
+      <DropdownMenuSub>
+        <DropdownMenuSubTrigger>Behavior</DropdownMenuSubTrigger>
+        <DropdownMenuSubContent className="w-52">
+          {flags(BEHAVIOR)}
+        </DropdownMenuSubContent>
+      </DropdownMenuSub>
+      <DropdownMenuSub>
+        <DropdownMenuSubTrigger>Style</DropdownMenuSubTrigger>
+        <DropdownMenuSubContent className="w-52">
+          <DropdownMenuGroup>
+            <DropdownMenuLabel>Bar label</DropdownMenuLabel>
+            <DropdownMenuRadioGroup
+              value={v.barLabel}
+              onValueChange={(x) =>
+                set({ barLabel: x as GanttViewSettings["barLabel"] })
               }
-            />
-            <SettingSwitch
-              id="gantt1-resize"
-              label="Resize"
-              checked={interactions.resize}
-              onCheckedChange={(checked) =>
-                onInteractionsChange({ ...interactions, resize: checked })
+            >
+              <DropdownMenuRadioItem value="inside">
+                Inside
+              </DropdownMenuRadioItem>
+              <DropdownMenuRadioItem value="outside">
+                Outside
+              </DropdownMenuRadioItem>
+              <DropdownMenuRadioItem value="auto">Auto</DropdownMenuRadioItem>
+            </DropdownMenuRadioGroup>
+          </DropdownMenuGroup>
+          <DropdownMenuSeparator />
+          <DropdownMenuGroup>
+            <DropdownMenuLabel>Grid lines</DropdownMenuLabel>
+            <DropdownMenuRadioGroup
+              value={v.timelineLines}
+              onValueChange={(x) =>
+                set({ timelineLines: x as GanttViewSettings["timelineLines"] })
               }
-            />
-            <SettingSwitch
-              id="gantt1-select-slot"
-              label="Select slot"
-              checked={interactions.selectSlot}
-              onCheckedChange={(checked) =>
-                onInteractionsChange({ ...interactions, selectSlot: checked })
-              }
-            />
-            <SettingSwitch
-              id="gantt1-drag-create"
-              label="Drag to create"
-              checked={dragCreate}
-              onCheckedChange={onDragCreateChange}
-            />
-            <SettingSwitch
-              id="gantt1-schedule-hint"
-              label="Schedule hint"
-              checked={displayScheduleHint}
-              onCheckedChange={onDisplayScheduleHintChange}
-            />
-          </TabsContent>
-          <TabsContent value="style" className="space-y-4 p-3">
-            <div className="space-y-1.5">
-              <div className="text-xs font-medium text-muted-foreground">
-                Bar label
-              </div>
-              <RadioGroup
-                value={barLabel}
-                onValueChange={(value) =>
-                  onBarLabelChange(value as "inside" | "outside" | "auto")
-                }
-              >
-                <SettingRadio
-                  id="gantt1-label-inside"
-                  value="inside"
-                  label="Inside"
-                />
-                <SettingRadio
-                  id="gantt1-label-outside"
-                  value="outside"
-                  label="Outside"
-                />
-                <SettingRadio
-                  id="gantt1-label-auto"
-                  value="auto"
-                  label="Auto"
-                />
-              </RadioGroup>
-            </div>
-            <div className="space-y-1.5">
-              <div className="text-xs font-medium text-muted-foreground">
-                Grid lines
-              </div>
-              <RadioGroup
-                value={timelineLines}
-                onValueChange={(value) =>
-                  onTimelineLinesChange(value as "vertical" | "both" | "none")
-                }
-              >
-                <SettingRadio
-                  id="gantt1-lines-vertical"
-                  value="vertical"
-                  label="Vertical"
-                />
-                <SettingRadio
-                  id="gantt1-lines-both"
-                  value="both"
-                  label="Both"
-                />
-                <SettingRadio
-                  id="gantt1-lines-none"
-                  value="none"
-                  label="None"
-                />
-              </RadioGroup>
-            </div>
-          </TabsContent>
-          <TabsContent value="region" className="space-y-2 p-3">
-            <SettingSelect
-              id="gantt1-language"
-              label="Language"
-              value={localeId}
-              options={LOCALES.map((entry) => ({
-                value: entry.id,
-                label: entry.label,
-              }))}
-              onValueChange={onLocaleChange}
-            />
-            <SettingSelect
-              id="gantt1-timezone"
-              label="Time zone"
-              value={timeZoneId}
-              options={TIME_ZONES.map((entry) => ({
-                value: entry.id,
-                label: entry.label,
-              }))}
-              onValueChange={onTimeZoneChange}
-            />
-            <p className="text-xs leading-relaxed text-muted-foreground">
-              Language switches the date-fns locale, the scale names, and the
-              week start. Time zone re-anchors every bar. Arabic also flips the
-              chart to right-to-left.
-            </p>
-          </TabsContent>
-        </Tabs>
-        <div className="border-t p-2">
-          <Button
-            variant="outline"
-            size="sm"
-            className="w-full"
-            onClick={onReset}
-          >
-            <IconRefresh className="size-3.5" aria-hidden="true" />
-            Reset to defaults
-          </Button>
-        </div>
-      </PopoverContent>
-    </Popover>
+            >
+              <DropdownMenuRadioItem value="vertical">
+                Vertical
+              </DropdownMenuRadioItem>
+              <DropdownMenuRadioItem value="both">Both</DropdownMenuRadioItem>
+              <DropdownMenuRadioItem value="none">None</DropdownMenuRadioItem>
+            </DropdownMenuRadioGroup>
+          </DropdownMenuGroup>
+        </DropdownMenuSubContent>
+      </DropdownMenuSub>
+      <DropdownMenuSub>
+        <DropdownMenuSubTrigger>Region</DropdownMenuSubTrigger>
+        <DropdownMenuSubContent className="w-52">
+          <DropdownMenuGroup>
+            <DropdownMenuLabel>Language</DropdownMenuLabel>
+            <DropdownMenuRadioGroup
+              value={v.localeId}
+              onValueChange={(x) => set({ localeId: String(x) })}
+            >
+              {LOCALES.map((l) => (
+                <DropdownMenuRadioItem key={l.id} value={l.id}>
+                  {l.label}
+                </DropdownMenuRadioItem>
+              ))}
+            </DropdownMenuRadioGroup>
+          </DropdownMenuGroup>
+          <DropdownMenuSeparator />
+          <DropdownMenuGroup>
+            <DropdownMenuLabel>Time zone</DropdownMenuLabel>
+            <DropdownMenuRadioGroup
+              value={v.timeZoneId}
+              onValueChange={(x) => set({ timeZoneId: String(x) })}
+            >
+              {TIME_ZONES.map((t) => (
+                <DropdownMenuRadioItem key={t.id} value={t.id}>
+                  {t.label}
+                </DropdownMenuRadioItem>
+              ))}
+            </DropdownMenuRadioGroup>
+          </DropdownMenuGroup>
+        </DropdownMenuSubContent>
+      </DropdownMenuSub>
+      <DropdownMenuItem disabled={!value} onClick={() => onChange(undefined)}>
+        <IconRefresh />
+        Reset view to defaults
+      </DropdownMenuItem>
+    </>
   )
 }
 
@@ -703,10 +512,30 @@ export function ReuiGantt({
   const compact = place !== "board"
   const send = useShop((s) => s.send)
   const applyMove = useShop((s) => s.applyMove)
-  const { resources, events } = useMemo(
+  const tree = useMemo(
     () => buildTree(data, spec.groupBy, { jobIds: spec.jobIds, before }),
     [data, spec.groupBy, spec.jobIds, before]
   )
+  // Quick filter: a group that matches keeps all its rows; otherwise only the
+  // rows that match stay, and groups left empty drop out.
+  const [query, setQuery] = useState("")
+  const { resources, events } = useMemo(() => {
+    const q = query.trim().toLowerCase()
+    if (!q) return tree
+    const hit = (t: string) => t.toLowerCase().includes(q)
+    const resources = tree.resources.flatMap((g) => {
+      if (hit(g.title)) return [g]
+      const kids = (g.children ?? []).filter((c) => hit(c.title))
+      return kids.length ? [{ ...g, children: kids }] : []
+    })
+    const keep = new Set(
+      resources.flatMap((g) => (g.children ?? []).map((c) => c.id))
+    )
+    return {
+      resources,
+      events: tree.events.filter((e) => keep.has(String(e.resourceId))),
+    }
+  }, [tree, query])
   const apiRef = useRef<GanttApi | null>(null)
 
   // Folded groups, kept per grouping and saved with the tile on the board.
@@ -726,58 +555,12 @@ export function ReuiGantt({
   const chatHeight = Math.min(460, Math.max(240, 130 + rowCount * 42))
   const allCollapsed =
     groupIds.length > 0 && groupIds.every((id) => collapsed.includes(id))
-  const [rowCheckboxes, setRowCheckboxes] = useState(
-    SETTINGS_DEFAULTS.rowCheckboxes
-  )
-  const [summaryBars, setSummaryBars] = useState(SETTINGS_DEFAULTS.summaryBars)
-  const [zoomControl, setZoomControl] = useState(SETTINGS_DEFAULTS.zoomControl)
-  const [offscreenIndicators, setOffscreenIndicators] = useState(
-    SETTINGS_DEFAULTS.offscreenIndicators
-  )
-  const [infiniteScroll, setInfiniteScroll] = useState(
-    SETTINGS_DEFAULTS.infiniteScroll
-  )
-  const [nowIndicator, setNowIndicator] = useState(
-    SETTINGS_DEFAULTS.nowIndicator
-  )
-  const [offDays, setOffDays] = useState(SETTINGS_DEFAULTS.offDays)
-  const [dragCreate, setDragCreate] = useState(SETTINGS_DEFAULTS.dragCreate)
-  const [displayScheduleHint, setDisplayScheduleHint] = useState(
-    SETTINGS_DEFAULTS.displayScheduleHint
-  )
-  const [barLabel, setBarLabel] = useState<"inside" | "outside" | "auto">(
-    SETTINGS_DEFAULTS.barLabel
-  )
-  const [timelineLines, setTimelineLines] = useState<
-    "vertical" | "both" | "none"
-  >(SETTINGS_DEFAULTS.timelineLines)
-  const [interactions, setInteractions] = useState<GanttInteractions>(
-    SETTINGS_DEFAULTS.interactions
-  )
-  const [localeId, setLocaleId] = useState(SETTINGS_DEFAULTS.localeId)
-  const [timeZoneId, setTimeZoneId] = useState(SETTINGS_DEFAULTS.timeZoneId)
-
+  // View options live on the tile and are changed from the block's ⋯ menu.
+  const view = { ...GANTT_VIEW_DEFAULTS, ...spec.view }
   const activeLocale =
-    LOCALES.find((entry) => entry.id === localeId) ?? LOCALES[0]
+    LOCALES.find((entry) => entry.id === view.localeId) ?? LOCALES[0]
   const activeTimeZone =
-    TIME_ZONES.find((entry) => entry.id === timeZoneId) ?? TIME_ZONES[0]
-
-  const resetSettings = () => {
-    setRowCheckboxes(SETTINGS_DEFAULTS.rowCheckboxes)
-    setSummaryBars(SETTINGS_DEFAULTS.summaryBars)
-    setZoomControl(SETTINGS_DEFAULTS.zoomControl)
-    setOffscreenIndicators(SETTINGS_DEFAULTS.offscreenIndicators)
-    setInfiniteScroll(SETTINGS_DEFAULTS.infiniteScroll)
-    setNowIndicator(SETTINGS_DEFAULTS.nowIndicator)
-    setOffDays(SETTINGS_DEFAULTS.offDays)
-    setDragCreate(SETTINGS_DEFAULTS.dragCreate)
-    setDisplayScheduleHint(SETTINGS_DEFAULTS.displayScheduleHint)
-    setBarLabel(SETTINGS_DEFAULTS.barLabel)
-    setTimelineLines(SETTINGS_DEFAULTS.timelineLines)
-    setInteractions(SETTINGS_DEFAULTS.interactions)
-    setLocaleId(SETTINGS_DEFAULTS.localeId)
-    setTimeZoneId(SETTINGS_DEFAULTS.timeZoneId)
-  }
+    TIME_ZONES.find((entry) => entry.id === view.timeZoneId) ?? TIME_ZONES[0]
 
   /** A drag or resize becomes a real change: logged in Board changes, with Undo. */
   const commit = (opId: string, to: ISODate, days: number, verb: string) => {
@@ -830,7 +613,8 @@ export function ReuiGantt({
 
   return (
     <div
-      className="w-full overflow-hidden rounded-xl bg-card ring-1 ring-foreground/10"
+      // Native look: every inner rule uses our hairline tone, not ReUI's border grey.
+      className="w-full overflow-hidden rounded-xl bg-card ring-1 ring-foreground/10 [&_*]:border-foreground/[0.07]"
       style={compact ? { height: chatHeight } : undefined}
       dir={activeLocale.dir}
     >
@@ -846,21 +630,52 @@ export function ReuiGantt({
             weekStartsOn={1}
             treeHeaderActions={
               groupIds.length > 1 ? (
-                <Button
-                  variant="outline"
-                  size="xs"
-                  className="bg-card"
+                // One chevron for every group, in line with the rows' own chevrons.
+                <button
+                  type="button"
+                  aria-label={allCollapsed ? "Expand all" : "Collapse all"}
                   aria-expanded={!allCollapsed}
+                  title={allCollapsed ? "Expand all" : "Collapse all"}
                   onClick={() => setCollapsed(allCollapsed ? [] : groupIds)}
+                  className="flex size-5 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-foreground/[0.06] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
                 >
-                  {allCollapsed ? (
-                    <IconFoldDown data-icon="inline-start" aria-hidden="true" />
-                  ) : (
-                    <IconFoldUp data-icon="inline-start" aria-hidden="true" />
-                  )}
-                  {allCollapsed ? "Expand all" : "Collapse all"}
-                </Button>
+                  <IconChevronDown
+                    aria-hidden
+                    className={cn(
+                      "size-3.5 transition-transform duration-150 ease-out motion-reduce:transition-none",
+                      allCollapsed && "-rotate-90 rtl:rotate-90"
+                    )}
+                  />
+                </button>
               ) : undefined
+            }
+            treeHeaderFilter={
+              compact ? undefined : (
+                // No fill: the icon sits in the chevron gutter and the text lines up with the labels.
+                <label className="flex h-6 w-full items-center gap-1 text-xs text-muted-foreground">
+                  <span className="flex w-5 shrink-0 justify-center">
+                    <IconSearch className="size-3.5" aria-hidden />
+                  </span>
+                  <input
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    onKeyDown={(e) => e.key === "Escape" && setQuery("")}
+                    placeholder={`Filter ${ROWS_LABEL[spec.groupBy].toLowerCase()}`}
+                    aria-label="Filter rows"
+                    className="min-w-0 flex-1 bg-transparent text-foreground outline-none placeholder:text-muted-foreground"
+                  />
+                  {query && (
+                    <button
+                      type="button"
+                      aria-label="Clear filter"
+                      onClick={() => setQuery("")}
+                      className="rounded-sm hover:text-foreground"
+                    >
+                      <IconX className="size-3.5" aria-hidden />
+                    </button>
+                  )}
+                </label>
+              )
             }
             collapsedGroups={collapsed}
             onCollapsedGroupsChange={setCollapsed}
@@ -871,38 +686,51 @@ export function ReuiGantt({
             }
             apiRef={apiRef}
             locale={activeLocale.locale}
-            i18n={activeLocale.i18n}
+            i18n={{
+              ...activeLocale.i18n,
+              labels: {
+                ...activeLocale.i18n?.labels,
+                // The tree header names what the rows are (English only; other
+                // languages keep ReUI's own word).
+                ...(activeLocale.id === "en" && {
+                  resources: ROWS_LABEL[spec.groupBy],
+                }),
+              },
+            }}
             timeZone={activeTimeZone.value}
             treePanel={{ width: compact ? 168 : 240 }}
-            rowCheckboxes={rowCheckboxes}
-            summaryBars={summaryBars}
-            zoomControl={zoomControl}
-            offscreenIndicators={offscreenIndicators}
-            infiniteScroll={infiniteScroll}
-            nowIndicator={nowIndicator}
-            offDays={offDays}
-            dragCreate={dragCreate}
-            displayScheduleHint={displayScheduleHint}
-            barLabel={barLabel}
-            timelineLines={timelineLines}
+            rowCheckboxes={view.rowCheckboxes}
+            summaryBars={view.summaryBars}
+            zoomControl={view.zoomControl}
+            offscreenIndicators={view.offscreenIndicators}
+            infiniteScroll={view.infiniteScroll}
+            nowIndicator={view.nowIndicator}
+            offDays={view.offDays}
+            dragCreate={view.dragCreate}
+            displayScheduleHint={view.displayScheduleHint}
+            barLabel={view.barLabel}
+            timelineLines={view.timelineLines}
             interactions={
               readOnly
                 ? { drag: false, resize: false, selectSlot: false }
-                : interactions
+                : {
+                    drag: view.drag,
+                    resize: view.resize,
+                    selectSlot: view.selectSlot,
+                  }
             }
-            onInteractionsChange={setInteractions}
             canSelectSlot={canSelectSlot}
             onSelectSlot={handleSelectSlot}
             className={
               compact
                 ? "h-full w-full"
-                : // Fills the screen below the app bar and the widget header.
-                  "h-[calc(100dvh-11rem)] min-h-[420px] w-full"
+                : view.fullHeight
+                  ? // Focus: fills the screen below the app bar and the block title.
+                    "h-[calc(100dvh-11rem)] min-h-[420px] w-full"
+                  : // On the board it shares the page, so the overview stays in reach.
+                    "h-[60vh] min-h-[380px] w-full"
             }
           >
-            {/* one bordered header row, same look as the plain GanttNav:
-                the row owns the border and end padding so the toolbar never
-                sits glued to the edge */}
             {compact ? (
               // In chat: just where you are and how to move - title, then ‹ Today ›.
               <GanttNav className="flex-nowrap gap-1 py-1.5 ps-4 pe-2">
@@ -913,42 +741,8 @@ export function ReuiGantt({
                 <GanttNavNext />
               </GanttNav>
             ) : (
-              <div className="flex flex-wrap items-center gap-2 border-b pe-3">
-                <GanttNav className="min-w-0 flex-1 border-b-0" />
-                <GanttToolbar>
-                  <SettingsMenu
-                    rowCheckboxes={rowCheckboxes}
-                    onRowCheckboxesChange={setRowCheckboxes}
-                    summaryBars={summaryBars}
-                    onSummaryBarsChange={setSummaryBars}
-                    zoomControl={zoomControl}
-                    onZoomControlChange={setZoomControl}
-                    offscreenIndicators={offscreenIndicators}
-                    onOffscreenIndicatorsChange={setOffscreenIndicators}
-                    infiniteScroll={infiniteScroll}
-                    onInfiniteScrollChange={setInfiniteScroll}
-                    nowIndicator={nowIndicator}
-                    onNowIndicatorChange={setNowIndicator}
-                    offDays={offDays}
-                    onOffDaysChange={setOffDays}
-                    dragCreate={dragCreate}
-                    onDragCreateChange={setDragCreate}
-                    displayScheduleHint={displayScheduleHint}
-                    onDisplayScheduleHintChange={setDisplayScheduleHint}
-                    barLabel={barLabel}
-                    onBarLabelChange={setBarLabel}
-                    timelineLines={timelineLines}
-                    onTimelineLinesChange={setTimelineLines}
-                    interactions={interactions}
-                    onInteractionsChange={setInteractions}
-                    localeId={localeId}
-                    onLocaleChange={setLocaleId}
-                    timeZoneId={timeZoneId}
-                    onTimeZoneChange={setTimeZoneId}
-                    onReset={resetSettings}
-                  />
-                </GanttToolbar>
-              </div>
+              // Settings live in the block's ⋯ menu; the bar keeps only navigation.
+              <GanttNav />
             )}
             <GanttView />
           </Gantt>

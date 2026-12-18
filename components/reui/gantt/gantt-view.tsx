@@ -2256,12 +2256,22 @@ function GanttView({
         <div className="flex h-8 border-b">
           <div className="flex h-full min-w-0 flex-1">
             <div
-              className="flex h-full shrink-0 items-center"
+              className="relative flex h-full shrink-0 items-center"
               style={{
                 width: treeConfig.nameColumnWidth,
                 paddingInlineStart: namePaddingStart,
               }}
             >
+              {/* Local addition: a header control (e.g. collapse all) sits in the
+                  toggle gutter, in line with the rows' chevrons below it. */}
+              {viewConfig.treeHeaderActions && (
+                <div
+                  data-slot="gantt-tree-header-actions"
+                  className="absolute inset-y-0 start-3 flex items-center"
+                >
+                  {viewConfig.treeHeaderActions}
+                </div>
+              )}
               <span className="truncate font-medium text-muted-foreground">
                 {settings.i18n.labels.resources}
               </span>
@@ -2295,12 +2305,13 @@ function GanttView({
             </div>
           )}
         </div>
-        {viewConfig.treeHeaderActions && (
+        {/* Local addition: the header's second row holds a quick filter. */}
+        {viewConfig.treeHeaderFilter && (
           <div
-            data-slot="gantt-tree-header-actions"
-            className="flex h-8 items-center ps-3"
+            data-slot="gantt-tree-header-filter"
+            className="flex h-8 items-center ps-3 pe-2"
           >
-            {viewConfig.treeHeaderActions}
+            {viewConfig.treeHeaderFilter}
           </div>
         )}
       </div>

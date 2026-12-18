@@ -68,7 +68,7 @@ export function CardRow({
       ref={ref}
       className={cn(
         "transition-[background-color,box-shadow] duration-300",
-        open && "bg-background/60 dark:bg-background/30",
+        open && "bg-foreground/[0.025]",
         highlight && "ring-2 ring-foreground/20 ring-inset"
       )}
     >
@@ -200,7 +200,7 @@ function Group({
           {count}
         </span>
       </h3>
-      <div className="divide-y divide-foreground/[0.06] overflow-hidden rounded-2xl bg-card shadow-[0_1px_2px_rgb(0_0_0/0.03)] dark:shadow-none">
+      <div className="divide-y divide-foreground/[0.07] border-y border-foreground/[0.07]">
         {children}
       </div>
     </section>
@@ -218,7 +218,7 @@ export function NeedsYou() {
   ] as const
 
   return (
-    <div className="@container flex flex-col gap-6 px-4 pt-1 pb-6">
+    <div className="@container flex flex-col gap-6 pt-1 pb-6">
       {!open.length && (
         <p className="py-10 text-center text-sm text-muted-foreground">
           Nothing needs you right now.

@@ -44,15 +44,14 @@ export function WidgetFrame({
     <section
       className={cn(
         "@container min-w-0",
-        raised
-          ? "rounded-2xl bg-card p-5 shadow-[0_1px_2px_rgb(0_0_0/0.03)] dark:shadow-none"
-          : "rounded-xl bg-background p-4",
+        // One surface: no card fill anywhere. The board and the chat thread draw
+        // the hairlines between blocks, so the frame itself stays bare.
         className
       )}
     >
       <header
         className={cn(
-          "flex items-start gap-3",
+          "flex items-center gap-1",
           stickyHead
             ? // The section's top padding moves inside the header, so the pinned
               // header carries its own breathing room and covers what scrolls under it.
@@ -72,8 +71,9 @@ export function WidgetFrame({
         {/* Two-tone header: the title in ink, its range in a quieter tone on the same line. */}
         <h3
           className={cn(
-            "min-w-0 flex-1 truncate font-heading leading-5 tracking-tight",
-            raised ? "text-[15px]" : "text-sm"
+            "min-w-0 truncate font-heading leading-5 tracking-tight",
+            // With no rules between blocks, the title carries the structure: a step up in size.
+            raised ? "text-[17px]" : "text-sm"
           )}
         >
           <span className="font-medium">{title}</span>
@@ -81,11 +81,6 @@ export function WidgetFrame({
             <span className="text-muted-foreground"> · {subtitle}</span>
           )}
         </h3>
-        {meta && (
-          <span className="mt-0.5 hidden shrink-0 text-xs text-muted-foreground/80 @[420px]:inline">
-            {meta}
-          </span>
-        )}
         {menu && (
           <DropdownMenu>
             <DropdownMenuTrigger
@@ -93,17 +88,24 @@ export function WidgetFrame({
                 <Button
                   variant="ghost"
                   size="icon-sm"
-                  className="-mt-1 -mr-1.5 text-muted-foreground"
+                  // Right after the title: the block's options belong to its name.
+                  className="-my-1 text-muted-foreground"
                   aria-label="Widget menu"
                 >
                   <IconDots />
                 </Button>
               }
             />
-            <DropdownMenuContent align="end" className="w-52">
+            <DropdownMenuContent align="start" className="w-56">
               {menu}
             </DropdownMenuContent>
           </DropdownMenu>
+        )}
+        <span className="flex-1" />
+        {meta && (
+          <span className="mt-0.5 hidden shrink-0 text-xs text-muted-foreground/80 @[420px]:inline">
+            {meta}
+          </span>
         )}
       </header>
       {children}

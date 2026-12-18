@@ -27,7 +27,7 @@ export function Attention({
       </p>
     )
   return (
-    <div className="-mx-1 divide-y divide-foreground/[0.06] overflow-hidden rounded-xl bg-background dark:bg-background/40">
+    <div className="divide-y divide-foreground/[0.07] border-y border-foreground/[0.07]">
       {cards.map((c) => (
         <CardRow key={c.id} card={c} compact />
       ))}

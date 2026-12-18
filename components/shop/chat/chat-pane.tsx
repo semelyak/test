@@ -2,8 +2,12 @@
 
 import {
   IconEraser,
-  IconMessagePlus,
-  IconMessages,
+  IconCopy,
+  IconMessage,
+  IconRefresh,
+  IconThumbDown,
+  IconThumbUp,
+  IconEdit,
   IconChevronDown,
   IconClick,
   IconMicrophone,
@@ -16,7 +20,8 @@ import {
   IconVolume,
   IconVolumeOff,
 } from "@tabler/icons-react"
-import { useState } from "react"
+import { useEffect, useRef, useState } from "react"
+import { toast } from "sonner"
 import type * as React from "react"
 
 import { Bubble, BubbleContent } from "@/components/ui/bubble"
@@ -31,7 +36,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
 import { Marker } from "@/components/ui/marker"
-import { Message, MessageAvatar, MessageContent } from "@/components/ui/message"
+import { Message, MessageContent } from "@/components/ui/message"
 import {
   MessageScroller,
   MessageScrollerButton,
@@ -88,7 +93,7 @@ function ChatHeader() {
   const chat = chats.find((c) => c.id === activeId)
   const empty = !chat?.messages.length
   return (
-    <div className="@container/chat-head flex items-center gap-1 px-3 pt-2.5 pb-2">
+    <div className="@container/chat-head flex h-16 shrink-0 items-center gap-1 border-b border-foreground/[0.08] px-3">
       <DropdownMenu>
         <Tooltip>
           <TooltipTrigger
@@ -97,12 +102,16 @@ function ChatHeader() {
                 render={
                   <Button
                     variant="ghost"
-                    className="min-w-0 justify-start px-2 font-medium"
+                    className="min-w-0 justify-start gap-2 px-2 text-[15px] font-medium"
                   >
-                    <IconMessages data-icon="inline-start" />
+                    <IconSparkles data-icon="inline-start" />
                     <span className="truncate">
                       {chat && !empty ? chat.title : "New chat"}
                     </span>
+                    <IconChevronDown
+                      data-icon="inline-end"
+                      className="text-muted-foreground"
+                    />
                   </Button>
                 }
               />
@@ -157,14 +166,13 @@ function ChatHeader() {
             <span>
               <Button
                 variant="ghost"
+                size="icon-sm"
+                aria-label="Clear context"
                 disabled={!!answering || empty}
                 onClick={clearContext}
-                className="@max-[520px]/chat-head:w-8 @max-[520px]/chat-head:px-0"
+                className="text-muted-foreground"
               >
-                <IconEraser data-icon="inline-start" />
-                <span className="@max-[520px]/chat-head:sr-only">
-                  Clear context
-                </span>
+                <IconEraser />
               </Button>
             </span>
           }
@@ -180,11 +188,12 @@ function ChatHeader() {
           render={
             <Button
               variant="ghost"
+              size="icon-sm"
+              aria-label="New chat"
               onClick={newChat}
-              className="@max-[520px]/chat-head:w-8 @max-[520px]/chat-head:px-0"
+              className="text-muted-foreground"
             >
-              <IconMessagePlus data-icon="inline-start" />
-              <span className="@max-[520px]/chat-head:sr-only">New chat</span>
+              <IconEdit />
             </Button>
           }
         />
@@ -218,8 +227,8 @@ function CatchUpNote() {
           Last here {catchUp.lastHere}.
         </span>
       </p>
-      <div className="@container/cu rounded-xl bg-background p-1.5 dark:bg-background/50">
-        <ul className="flex max-h-56 flex-col overflow-y-auto">
+      <div className="@container/cu -mx-4">
+        <ul className="flex max-h-56 flex-col divide-y divide-foreground/[0.06] overflow-y-auto">
           {shown.map((it) => (
             <li key={it.id}>
               {/* Wide: label · text · time on one line. Narrow: the text leads, its
@@ -227,7 +236,7 @@ function CatchUpNote() {
               <button
                 type="button"
                 onClick={() => openCatchUpItem(it)}
-                className="grid w-full grid-cols-[1fr_auto] items-baseline gap-x-2 rounded-lg px-2 py-1.5 text-left text-[13px] transition-colors outline-none hover:bg-foreground/[0.04] focus-visible:ring-2 focus-visible:ring-ring/50 @[440px]/cu:grid-cols-[6rem_1fr_auto]"
+                className="grid w-full grid-cols-[1fr_auto] items-baseline gap-x-2 rounded-lg px-4 py-2 text-left text-[13px] transition-colors outline-none hover:bg-foreground/[0.04] focus-visible:ring-2 focus-visible:ring-ring/50 @[440px]/cu:grid-cols-[6rem_1fr_auto]"
               >
                 <span className="order-2 col-span-2 truncate text-xs text-muted-foreground @[440px]/cu:order-none @[440px]/cu:col-span-1">
                   {it.label}
@@ -247,7 +256,7 @@ function CatchUpNote() {
           <Button
             variant="link"
             size="xs"
-            className="mt-0.5 h-auto px-2 pb-1 text-muted-foreground"
+            className="mt-0.5 h-auto px-4 pb-1 text-muted-foreground"
             onClick={() => setAll((v) => !v)}
           >
             {all ? "Show fewer" : `Show ${n - 3} more`}
@@ -308,6 +317,13 @@ function Thread() {
                 </div>
               </MessageScrollerItem>
             )}
+            {messages.length > 0 && (
+              <MessageScrollerItem messageId="day">
+                <Marker variant="separator" className="text-xs">
+                  Today
+                </Marker>
+              </MessageScrollerItem>
+            )}
             {messages.map((m) => (
               <MessageScrollerItem
                 key={m.id}
@@ -352,71 +368,201 @@ function MessageView({
   if (m.role === "user") {
     const t = m.parts[0]?.kind === "text" ? m.parts[0].text : ""
     return (
-      <Message align="end">
-        <MessageContent>
-          <Bubble align="end" className="max-w-[85%]">
-            <BubbleContent className="rounded-2xl rounded-br-md bg-muted! px-3.5 py-2 text-foreground!">
-              {m.via === "voice" && (
-                <IconMicrophone
-                  className="mr-1.5 inline size-3.5 align-[-2px] text-muted-foreground"
-                  aria-label="Said by voice"
-                />
-              )}
-              {m.via === "button" && (
-                <IconClick
-                  className="mr-1.5 inline size-3.5 align-[-2px] text-muted-foreground"
-                  aria-label="Clicked"
-                />
-              )}
-              {t}
-            </BubbleContent>
-          </Bubble>
-        </MessageContent>
-      </Message>
+      <div className="group/msg flex flex-col items-end">
+        <Message align="end">
+          <MessageContent>
+            <Bubble align="end" className="max-w-[85%]">
+              <BubbleContent className="rounded-2xl rounded-br-md bg-muted! px-3.5 py-2 text-foreground!">
+                {m.via === "voice" && (
+                  <IconMicrophone
+                    className="mr-1.5 inline size-3.5 align-[-2px] text-muted-foreground"
+                    aria-label="Said by voice"
+                  />
+                )}
+                {m.via === "button" && (
+                  <IconClick
+                    className="mr-1.5 inline size-3.5 align-[-2px] text-muted-foreground"
+                    aria-label="Clicked"
+                  />
+                )}
+                {t}
+              </BubbleContent>
+            </Bubble>
+          </MessageContent>
+        </Message>
+        <MessageActions chatId={chatId} message={m} />
+      </div>
     )
   }
   return (
-    <Message align="start">
-      <MessageAvatar className="mt-0.5 size-6 min-w-6 self-start bg-foreground text-background">
-        <IconSparkles className="size-3.5" />
-      </MessageAvatar>
-      <MessageContent className="gap-3">
-        {m.pending ? (
-          <>
-            <p className="flex items-center gap-2 leading-6 text-muted-foreground">
-              <Spinner /> Thinking…
-            </p>
-            <Skeleton className="h-28 rounded-xl" />
-          </>
-        ) : (
-          groupImpact(m.parts).map((p, i) =>
-            Array.isArray(p) ? (
-              <ImpactViews key={i}>
-                {p.map((w, j) => (
+    <div className="group/msg flex flex-col">
+      <Message align="start">
+        {/* No avatar and no cards: the answer's parts read as sections of one note,
+          split by hairlines (a plan's Apply/Not now sits right under its plan). */}
+        <MessageContent className="w-full gap-0 [&>*]:py-3.5 [&>*+*]:border-foreground/[0.07] [&>*+*:not([data-part=actions])]:border-t [&>*:first-child]:pt-0 [&>*:last-child]:pb-0 [&>[data-part=actions]]:pt-0">
+          {m.pending ? (
+            <>
+              <p className="flex items-center gap-2 leading-6 text-muted-foreground">
+                <Spinner /> Thinking…
+              </p>
+              <Skeleton className="h-28 rounded-xl" />
+            </>
+          ) : (
+            groupImpact(m.parts).map((p, i) =>
+              Array.isArray(p) ? (
+                <ImpactViews key={i} data-part="impact">
+                  {p.map((w, j) => (
+                    <PartView
+                      key={j}
+                      part={w}
+                      chatId={chatId}
+                      msgId={m.id}
+                      liveForms={liveForms}
+                      runAction={runAction}
+                    />
+                  ))}
+                </ImpactViews>
+              ) : (
+                <div key={i} data-part={p.kind} className="min-w-0">
                   <PartView
-                    key={j}
-                    part={w}
+                    part={p}
                     chatId={chatId}
                     msgId={m.id}
                     liveForms={liveForms}
                     runAction={runAction}
                   />
-                ))}
-              </ImpactViews>
-            ) : (
-              <PartView
-                key={i}
-                part={p}
-                chatId={chatId}
-                msgId={m.id}
-                liveForms={liveForms}
-                runAction={runAction}
-              />
+                </div>
+              )
             )
-          )
-        )}
-      </MessageContent>
-    </Message>
+          )}
+        </MessageContent>
+      </Message>
+      {!m.pending && <MessageActions chatId={chatId} message={m} />}
+    </div>
+  )
+}
+
+/** Plain text of a message, for copying and quoting. */
+function messageText(m: ChatMessage) {
+  return m.parts
+    .flatMap((p) => (p.kind === "text" ? [p.text] : []))
+    .join("\n\n")
+}
+
+const fmtTime = (t: number) =>
+  new Date(t).toLocaleTimeString([], {
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  })
+
+/**
+ * Quiet actions under a message, shown on hover or keyboard focus: when it was
+ * said, then Reply, Copy and (for answers) Like, Dislike and Regenerate.
+ */
+function MessageActions({
+  chatId,
+  message: m,
+}: {
+  chatId: string
+  message: ChatMessage
+}) {
+  const [vote, setVote] = useState<"up" | "down" | null>(null)
+  const answering = useShop((s) => s.answering)
+  const assistant = m.role === "assistant"
+  const text = messageText(m)
+  const act = (
+    label: string,
+    icon: React.ReactNode,
+    onClick: () => void,
+    opts: { pressed?: boolean; disabled?: boolean } = {}
+  ) => (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            aria-label={label}
+            aria-pressed={opts.pressed}
+            disabled={opts.disabled}
+            onClick={onClick}
+            className={cn(
+              "size-7 text-muted-foreground hover:text-foreground active:scale-[0.94]",
+              opts.pressed && "bg-foreground/[0.06] text-foreground"
+            )}
+          >
+            {icon}
+          </Button>
+        }
+      />
+      <TooltipContent>{label}</TooltipContent>
+    </Tooltip>
+  )
+  const regenerate = () => {
+    const chat = useShop.getState().chats.find((c) => c.id === chatId)
+    const i = chat?.messages.findIndex((x) => x.id === m.id) ?? -1
+    const ask = chat?.messages
+      .slice(0, Math.max(0, i))
+      .reverse()
+      .find((x) => x.role === "user")
+    const q = ask && messageText(ask)
+    if (q) useShop.getState().send(q)
+  }
+  return (
+    <div
+      className={cn(
+        "mt-1.5 flex items-center gap-0.5 text-[13px] text-muted-foreground",
+        // Out of the way until the message is in hand; always there on touch.
+        "opacity-0 transition-opacity duration-150 ease-out group-focus-within/msg:opacity-100 group-hover/msg:opacity-100 [@media(hover:none)]:opacity-100",
+        !assistant && "flex-row-reverse"
+      )}
+    >
+      <span className={cn("tabular", assistant ? "me-1.5" : "ms-1.5")}>
+        {fmtTime(m.time)}
+      </span>
+      {assistant && (
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="h-7 px-2 text-[13px] font-normal text-muted-foreground hover:text-foreground"
+          onClick={() =>
+            window.dispatchEvent(
+              new CustomEvent("chat:reply", { detail: text || "this" })
+            )
+          }
+        >
+          <IconMessage data-icon="inline-start" />
+          Reply
+        </Button>
+      )}
+      {text &&
+        act("Copy", <IconCopy />, () => {
+          navigator.clipboard?.writeText(text)
+          toast.success("Copied")
+        })}
+      {assistant && (
+        <>
+          {act(
+            "Good answer",
+            <IconThumbUp />,
+            () => setVote((v) => (v === "up" ? null : "up")),
+            { pressed: vote === "up" }
+          )}
+          {act(
+            "Bad answer",
+            <IconThumbDown />,
+            () => setVote((v) => (v === "down" ? null : "down")),
+            { pressed: vote === "down" }
+          )}
+          {act("Regenerate", <IconRefresh />, regenerate, {
+            disabled: !!answering,
+          })}
+        </>
+      )}
+    </div>
   )
 }
 
@@ -438,10 +584,13 @@ function groupImpact(parts: Part[]): (Part | Part[])[] {
   return out
 }
 
-function ImpactViews({ children }: { children: React.ReactNode }) {
+function ImpactViews({
+  children,
+  ...props
+}: { children: React.ReactNode } & React.ComponentProps<"div">) {
   const [open, setOpen] = useState(false)
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-3" {...props}>
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
@@ -500,8 +649,8 @@ function PartView({
       return (
         <div
           className={cn(
-            "flex items-start gap-2 rounded-xl px-3 py-2 text-sm",
-            p.tone === "warning" ? "bg-warning/10" : "bg-background"
+            "flex items-start gap-2 text-sm",
+            p.tone === "warning" && "text-foreground"
           )}
         >
           {p.tone === "warning" ? (
@@ -565,24 +714,67 @@ function Composer() {
     send(draft)
     setDraft("")
   }
+  const inputRef = useRef<HTMLInputElement>(null)
+  // "Reply" on an answer quotes it into the field and puts the cursor after it.
+  useEffect(() => {
+    const onReply = (e: Event) => {
+      const q = String((e as CustomEvent<string>).detail).replace(/\s+/g, " ")
+      setDraft(
+        `About “${q.length > 60 ? q.slice(0, 60).trimEnd() + "…" : q}”: `
+      )
+      requestAnimationFrame(() => inputRef.current?.focus())
+    }
+    window.addEventListener("chat:reply", onReply)
+    return () => window.removeEventListener("chat:reply", onReply)
+  }, [])
   return (
     <form
-      className="px-3 pt-1 pb-3"
+      className="px-4 pt-1 pb-3"
       onSubmit={(e) => {
         e.preventDefault()
         submit()
       }}
     >
-      <div className="flex items-center gap-1 rounded-2xl bg-background p-1.5 ring-1 ring-foreground/[0.06] transition-shadow focus-within:ring-foreground/20 dark:bg-background/60">
+      {/* ReUI-style composer: one outlined field, the mic inside it, send once there's text. */}
+      <div className="flex items-center gap-1 rounded-xl bg-card py-1.5 ps-3.5 pe-1.5 ring-1 ring-foreground/[0.12] transition-shadow focus-within:ring-foreground/30">
+        <Input
+          ref={inputRef}
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          placeholder={listening ? "Listening…" : "Ask me anything"}
+          className="h-8 flex-1 border-0 bg-transparent! px-0 shadow-none focus-visible:ring-0"
+          aria-label="Message"
+        />
+        {answering === activeId && (
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="icon-sm"
+                  aria-label="Stop"
+                  onClick={stop}
+                >
+                  <IconPlayerStopFilled />
+                </Button>
+              }
+            />
+            <TooltipContent>Stop the answer</TooltipContent>
+          </Tooltip>
+        )}
         <Tooltip>
           <TooltipTrigger
             render={
               <Button
                 type="button"
                 variant={listening ? "destructive" : "ghost"}
-                size="icon"
+                size="icon-sm"
                 aria-label="Talk"
-                className={cn(listening && "animate-pulse")}
+                className={cn(
+                  !listening && "text-muted-foreground",
+                  listening && "animate-pulse"
+                )}
                 onPointerDown={() => setListening(true)}
                 onPointerUp={() => setListening(false)}
                 onPointerLeave={() => setListening(false)}
@@ -595,60 +787,32 @@ function Composer() {
             Hold to talk, or press Space to start and stop
           </TooltipContent>
         </Tooltip>
-        <Input
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          placeholder={
-            listening ? "Listening…" : "Ask, or tell it to do something…"
-          }
-          className="h-8 flex-1 border-0 bg-transparent! px-1.5 shadow-none focus-visible:ring-0"
-          aria-label="Message"
-        />
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                aria-label="Read answers aloud"
-                className="text-muted-foreground"
-                aria-pressed={readAloud}
-                onClick={() => setReadAloud((v) => !v)}
-              >
-                {readAloud ? <IconVolume /> : <IconVolumeOff />}
-              </Button>
-            }
-          />
-          <TooltipContent>Read answers aloud</TooltipContent>
-        </Tooltip>
-        {answering === activeId && (
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="icon"
-                  aria-label="Stop"
-                  onClick={stop}
-                >
-                  <IconPlayerStopFilled />
-                </Button>
-              }
-            />
-            <TooltipContent>Stop the answer</TooltipContent>
-          </Tooltip>
+        {draft.trim() && (
+          <Button
+            type="submit"
+            size="icon-sm"
+            aria-label="Send"
+            className="rounded-lg active:scale-[0.94]"
+          >
+            <IconArrowUp />
+          </Button>
         )}
-        <Button
-          type="submit"
-          size="icon"
-          aria-label="Send"
-          disabled={!draft.trim()}
-          className="rounded-full"
+      </div>
+      {/* Quiet footer: how answers come back. Everything else lives in ⌘K. */}
+      <div className="mt-1.5 flex items-center gap-1 px-1 text-xs text-muted-foreground">
+        <button
+          type="button"
+          aria-pressed={readAloud}
+          onClick={() => setReadAloud((v) => !v)}
+          className="flex h-7 items-center gap-1.5 rounded-md px-1.5 transition-colors hover:bg-foreground/[0.05] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
         >
-          <IconArrowUp />
-        </Button>
+          {readAloud ? (
+            <IconVolume className="size-3.5" aria-hidden />
+          ) : (
+            <IconVolumeOff className="size-3.5" aria-hidden />
+          )}
+          Read aloud {readAloud ? "on" : "off"}
+        </button>
       </div>
     </form>
   )

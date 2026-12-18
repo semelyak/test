@@ -1374,6 +1374,8 @@ interface GanttViewConfig<TData = unknown> {
   columnsMenu?: ReactNode
   /** Local addition: content for the empty second row of the tree header (e.g. Collapse all). */
   treeHeaderActions?: ReactNode
+  /** Local addition: content for the tree header's second row (e.g. a quick filter). */
+  treeHeaderFilter?: ReactNode
   /** Tree-panel width, splitter bounds, and resizability. */
   treePanel?: GanttTreePanelConfig
   /**
@@ -1580,6 +1582,7 @@ const VIEW_CONFIG_KEYS: Array<keyof GanttViewConfig> = [
   "columns",
   "columnsMenu",
   "treeHeaderActions",
+  "treeHeaderFilter",
   "treePanel",
   "metrics",
   "timelineLines",
