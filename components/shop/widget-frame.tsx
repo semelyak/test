@@ -57,9 +57,11 @@ export function WidgetFrame({
             ? // The section's top padding moves inside the header, so the pinned
               // header carries its own breathing room and covers what scrolls under it.
               cn(
-                "sticky top-0 z-30 h-16 bg-card",
+                "sticky top-0 z-30 h-16",
+                // Pinned, the card scrolling underneath would fill the rounded corners.
+                // So the header paints the canvas and draws its own rounded card top on it.
                 raised
-                  ? "-mx-5 -mt-5 rounded-t-2xl px-5 pt-5"
+                  ? "-mx-5 -mt-5 bg-background px-5 pt-5 before:absolute before:inset-0 before:rounded-t-2xl before:bg-card before:content-[''] [&>*]:relative"
                   : "-mx-4 -mt-4 rounded-t-xl bg-background px-4 pt-4"
               )
             : raised
