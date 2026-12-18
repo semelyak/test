@@ -582,16 +582,71 @@ export function ReuiGantt({
           ...fo,
           [spec.groupBy]: collapsed.filter((id) => id !== group.id),
         }))
-      if (f.reveal) {
-        api.goTo(ev.start)
-        rootRef.current?.scrollIntoView({ behavior: "smooth", block: "center" })
+      /** Centre an element inside every scroller of the Gantt that holds it. */
+      const centre = (el: HTMLElement) => {
+        const root = rootRef.current
+        for (
+          let sc = el.parentElement;
+          sc && sc !== root;
+          sc = sc.parentElement
+        ) {
+          const cs = getComputedStyle(sc)
+          const r = el.getBoundingClientRect()
+          const b = sc.getBoundingClientRect()
+          // Instant inside the Gantt: nested smooth scrolls cancel each other.
+          if (
+            /(auto|scroll)/.test(cs.overflowY) &&
+            sc.scrollHeight > sc.clientHeight + 2
+          )
+            sc.scrollTop += r.top - b.top - sc.clientHeight / 2 + r.height / 2
+          if (
+            /(auto|scroll)/.test(cs.overflowX) &&
+            sc.scrollWidth > sc.clientWidth + 2
+          )
+            sc.scrollLeft += r.left - b.left - sc.clientWidth / 3
+        }
       }
-      requestAnimationFrame(() => {
+      const reveal = (tries: number) => {
         const occ = api
           .getOccurrences()
           .find((o) => String(o.eventId) === f.opId)
         if (occ) api.selectEvent(occ.key)
-      })
+        if (!f.reveal) return
+        const root = rootRef.current
+        // The bar can only be centred once it's rendered; if the step is outside
+        // the loaded range, move there first and look again.
+        requestAnimationFrame(() => {
+          const bar = root?.querySelector<HTMLElement>(
+            "[data-slot=gantt-bar][data-selected]"
+          )
+          if (!bar) {
+            if (tries > 0) {
+              api.goTo(ev.start)
+              setTimeout(() => reveal(tries - 1), 120)
+            }
+            return
+          }
+          centre(bar)
+          root?.scrollIntoView({
+            block: "nearest",
+            behavior: matchMedia("(prefers-reduced-motion: reduce)").matches
+              ? "auto"
+              : "smooth",
+          })
+          root
+            ?.querySelectorAll<HTMLElement>(
+              `[data-gantt-row-id="${CSS.escape(f.opId)}"]`
+            )
+            .forEach((el) => {
+              el.classList.remove("gantt-flash")
+              void el.offsetWidth // restart the animation on repeat clicks
+              el.classList.add("gantt-flash")
+            })
+        })
+      }
+      // After a folded group opens, select the bar; on a click, also bring it to
+      // the middle of the Gantt (and the page) and flash its row.
+      setTimeout(() => reveal(1), 60)
     })
   }, [place, spec.groupBy])
   // View options live on the tile and are changed from the block's ⋯ menu.
@@ -654,7 +709,8 @@ export function ReuiGantt({
     <div
       // Native look: every inner rule uses our hairline tone, not ReUI's border grey.
       ref={rootRef}
-      className="w-full overflow-hidden rounded-xl bg-card ring-1 ring-foreground/10 [&_*]:border-foreground/[0.07]"
+      // The bar the chat points at gets a clear outline, not ReUI's faint tint.
+      className="w-full overflow-hidden rounded-xl bg-card ring-1 ring-foreground/10 [&_*]:border-foreground/[0.07] [&_[data-slot=gantt-bar][data-selected]]:ring-2 [&_[data-slot=gantt-bar][data-selected]]:ring-foreground/70 [&_[data-slot=gantt-bar][data-selected]]:ring-offset-1 [&_[data-slot=gantt-bar][data-selected]]:ring-offset-card"
       style={compact ? { height: chatHeight } : undefined}
       dir={activeLocale.dir}
     >
@@ -786,7 +842,7 @@ export function ReuiGantt({
                   ? // Focus: fills the screen below the app bar and the block title.
                     "h-[calc(100dvh-11rem)] min-h-[420px] w-full"
                   : // On the board it shares the page, so the overview stays in reach.
-                    "h-[60vh] min-h-[380px] w-full"
+                    "h-[90vh] min-h-[570px] w-full"
             }
           >
             {compact ? (

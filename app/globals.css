@@ -259,3 +259,21 @@
 @utility tabular {
   font-variant-numeric: tabular-nums;
 }
+
+/* A row the chat just pointed at: a short warm wash that fades back to nothing. */
+@keyframes gantt-flash {
+  from {
+    background-color: color-mix(in oklch, var(--warning) 22%, transparent);
+  }
+  to {
+    background-color: transparent;
+  }
+}
+.gantt-flash {
+  animation: gantt-flash 1.6s cubic-bezier(0.23, 1, 0.32, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  .gantt-flash {
+    animation-duration: 0.01s;
+  }
+}
