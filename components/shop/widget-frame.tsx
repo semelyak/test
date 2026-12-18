@@ -64,7 +64,9 @@ export function WidgetFrame({
               cn(
                 "sticky top-0 z-30",
                 raised
-                  ? "-mx-5 -mt-5 h-15 rounded-t-[22px] bg-card px-5 pt-5 pb-4"
+                  ? // Pinned, the card scrolling underneath would fill the rounded corners:
+                    // paint the canvas and draw the card's rounded top on it.
+                    "-mx-5 -mt-5 h-15 bg-background px-5 pt-5 pb-4 before:absolute before:inset-0 before:rounded-t-[22px] before:bg-card before:content-[''] [&>*]:relative"
                   : "-mx-4 -mt-4 h-13 rounded-t-2xl bg-background px-4 pt-4 pb-3"
               )
             : bare
