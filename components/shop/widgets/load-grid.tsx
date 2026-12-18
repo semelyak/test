@@ -272,8 +272,10 @@ function PersonRow({
         else if (state === "off") label = weekend ? "" : "Off"
         else if (state === "load" || state === "empty")
           label = c.booked ? fmtH(c.booked) : ""
+        // A fully free day stays blank: the Week column already says how much is
+        // free, so only days with something booked carry a number.
+        else if (state === "free") label = ""
         else if (percent) label = `${pct}%`
-        else if (state === "free") label = `${fmtH(free)} free`
         else if (state === "tight")
           label = (
             <span className="font-medium">
@@ -321,7 +323,7 @@ function PersonRow({
                     // Free and off days stay out of the way: an outline, not a pill. Tints are
                     // relative to the ink, so cells read on the white board and on grey chat cards.
                     state === "free" || state === "off" || state === "empty"
-                      ? "text-muted-foreground ring-1 ring-foreground/[0.1] ring-inset hover:bg-foreground/[0.04]"
+                      ? "text-muted-foreground ring-1 ring-foreground/[0.07] ring-inset hover:bg-foreground/[0.04]"
                       : "bg-foreground/[0.05] text-foreground hover:bg-foreground/[0.08] dark:bg-foreground/[0.08]",
                     state === "off" && "text-muted-foreground/80",
                     c.day > FIRM_UNTIL && "pattern-hatch"
@@ -375,7 +377,6 @@ function WeekCell({
         {wk.booked ? fmtH(wk.booked) : ""}
       </div>
     )
-  const share = wk.cap ? Math.min(1, wk.booked / wk.cap) : 0
   return (
     <div
       className={cn(
@@ -395,23 +396,10 @@ function WeekCell({
           ? `${wk.cap ? Math.round((wk.booked / wk.cap) * 100) : 0}%`
           : `${fmtH(wk.free)} free`}
       </span>
-      {wk.over > 0 ? (
+      {wk.over > 0 && (
         <span className="flex items-center gap-0.5 text-[11px] leading-none text-foreground/80">
           <IconAlertTriangle className="size-2.5 text-bad" aria-hidden />
           {fmtH(wk.over)} over
-        </span>
-      ) : (
-        <span
-          aria-hidden
-          className="relative h-1 w-12 overflow-hidden rounded-full bg-foreground/[0.1]"
-        >
-          <span
-            className={cn(
-              "absolute inset-y-0 left-0 rounded-full",
-              share >= TIGHT ? "bg-warning" : "bg-foreground/30"
-            )}
-            style={{ width: `${share * 100}%` }}
-          />
         </span>
       )}
     </div>

@@ -8,95 +8,74 @@ import {
   IconBroadcast,
 } from "@tabler/icons-react"
 
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { useShop, type Tab } from "@/lib/store"
+import { TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { useShop } from "@/lib/store"
 import { cn } from "@/lib/utils"
 import { ActivityTab, ContextTab } from "./activity-context"
 import { NeedsYou } from "./needs-you"
 import { Widget } from "./widget"
 
-export function WorkPane() {
-  const tab = useShop((s) => s.tab)
-  const setTab = useShop((s) => s.setTab)
+/** The tab list. It lives in the app's single top bar, next to the brand. */
+export function WorkTabs() {
   const openCount = useShop((s) => s.cards.filter((c) => !c.handled).length)
-  const setPaletteOpen = useShop((s) => s.setPaletteOpen)
-
+  // Plain text tabs on the canvas: no track, no icons. Icons return only when the
+  // bar is too narrow for labels, so the tabs stay recognisable.
+  const trigger =
+    "flex-none px-3.5 data-active:bg-card data-active:shadow-[0_1px_2px_rgb(0_0_0/0.06)] dark:data-active:bg-muted"
+  const icon = "hidden size-4 @max-[860px]/top:block"
+  const label =
+    "@max-[860px]/top:sr-only @max-[860px]/top:in-data-active:not-sr-only"
   return (
-    <Tabs
-      value={tab}
-      onValueChange={(v) => setTab(v as Tab)}
-      className="flex min-h-0 flex-1 flex-col gap-0"
-    >
-      <div className="@container/tabbar flex items-center gap-2 px-4 pt-1 pb-2">
-        <TabsList className="h-9 min-w-0 bg-foreground/[0.04] dark:bg-muted/60">
-          <TabsTrigger value="board" className="px-2.5">
-            <IconLayoutGrid className="size-3.5" />
-            <span className="@max-[470px]/tabbar:sr-only @max-[470px]/tabbar:in-data-active:not-sr-only">
-              Board
-            </span>
-          </TabsTrigger>
-          <TabsTrigger value="needs" className="px-2.5">
-            <IconBroadcast className="size-3.5 text-bad" />
-            <span className="@max-[470px]/tabbar:sr-only @max-[470px]/tabbar:in-data-active:not-sr-only">
-              Needs you
-            </span>
-            {openCount > 0 && (
-              <Badge
-                variant="secondary"
-                className="h-4 bg-transparent px-1 tabular"
-              >
-                {openCount}
-              </Badge>
-            )}
-          </TabsTrigger>
-          <TabsTrigger value="activity" className="px-2.5">
-            <IconHistory className="size-3.5" />
-            <span className="@max-[470px]/tabbar:sr-only @max-[470px]/tabbar:in-data-active:not-sr-only">
-              Activity
-            </span>
-          </TabsTrigger>
-          <TabsTrigger value="context" className="px-2.5">
-            <IconBrain className="size-3.5" />
-            <span className="@max-[470px]/tabbar:sr-only @max-[470px]/tabbar:in-data-active:not-sr-only">
-              Context
-            </span>
-          </TabsTrigger>
-        </TabsList>
-        <div className="flex-1" />
-        {tab === "board" && (
-          <Button
-            variant="ghost"
-            onClick={() => setPaletteOpen(true)}
-            className="shrink-0 @max-[560px]/tabbar:w-8 @max-[560px]/tabbar:px-0"
-          >
-            <IconPlus data-icon="inline-start" />
-            <span className="@max-[560px]/tabbar:sr-only">Add view</span>
-          </Button>
+    <TabsList className="h-9 min-w-0 shrink gap-1 bg-transparent p-0 dark:bg-transparent">
+      <TabsTrigger value="board" className={trigger}>
+        <IconLayoutGrid className={icon} />
+        <span className={label}>Board</span>
+      </TabsTrigger>
+      <TabsTrigger value="needs" className={trigger}>
+        <IconBroadcast className={icon} />
+        <span className={label}>Needs you</span>
+        {openCount > 0 && (
+          <span className="text-xs font-medium text-bad tabular">
+            {openCount}
+          </span>
         )}
-      </div>
+      </TabsTrigger>
+      <TabsTrigger value="activity" className={trigger}>
+        <IconHistory className={icon} />
+        <span className={label}>Activity</span>
+      </TabsTrigger>
+      <TabsTrigger value="context" className={trigger}>
+        <IconBrain className={icon} />
+        <span className={label}>Context</span>
+      </TabsTrigger>
+    </TabsList>
+  )
+}
 
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        <TabsContent value="board" className="m-0">
-          <Board />
-        </TabsContent>
-        <TabsContent value="needs" className="m-0">
-          <NeedsYou />
-        </TabsContent>
-        <TabsContent value="activity" className="m-0">
-          <ActivityTab />
-        </TabsContent>
-        <TabsContent value="context" className="m-0">
-          <ContextTab />
-        </TabsContent>
-      </div>
-    </Tabs>
+/** The work area: only the tab panels; the tab list sits in the top bar. */
+export function WorkPane() {
+  return (
+    <div className="min-h-0 flex-1 overflow-y-auto pt-3">
+      <TabsContent value="board" className="m-0">
+        <Board />
+      </TabsContent>
+      <TabsContent value="needs" className="m-0">
+        <NeedsYou />
+      </TabsContent>
+      <TabsContent value="activity" className="m-0">
+        <ActivityTab />
+      </TabsContent>
+      <TabsContent value="context" className="m-0">
+        <ContextTab />
+      </TabsContent>
+    </div>
   )
 }
 
 function Board() {
   const tiles = useShop((s) => s.tiles)
+  const setPaletteOpen = useShop((s) => s.setPaletteOpen)
   if (!tiles.length) {
     return (
       <p className="p-6 text-center text-sm text-muted-foreground">
@@ -107,7 +86,7 @@ function Board() {
   }
   return (
     <div className="@container/board">
-      <div className="grid grid-cols-1 gap-4 px-4 pt-1 pb-6 @[900px]/board:grid-cols-2">
+      <div className="grid grid-cols-1 gap-6 px-4 pt-1 pb-8 @[900px]/board:grid-cols-2">
         {tiles.map((t) => (
           <div
             key={t.id}
@@ -119,6 +98,15 @@ function Board() {
             <Widget spec={t.spec} place="board" tile={t} />
           </div>
         ))}
+        {/* Adding a view is occasional: a quiet line after the widgets, not top-bar chrome. */}
+        <Button
+          variant="ghost"
+          onClick={() => setPaletteOpen(true)}
+          className="justify-self-start text-muted-foreground @[900px]/board:col-span-2"
+        >
+          <IconPlus data-icon="inline-start" />
+          Add view
+        </Button>
       </div>
     </div>
   )
