@@ -173,6 +173,108 @@ job("81158", "Internal Stock", D(23), "low", [
   ["3", "Assembly", "assembly", undefined, 10.5, 11],
 ])
 
+/*
+ * A lived-in shop: what already happened and what's under way. Earlier steps of
+ * jobs on the board are finished (last week), some work is in progress today,
+ * and a few jobs run across both weeks with multi-day steps. None of it moves
+ * the existing scheduled steps, puts anyone over capacity or makes a job late,
+ * so the board's story (late jobs, overload, Aroha's cover plan) stays the same.
+ */
+const done = (actual: number): Partial<Operation> => ({ state: "done", actual })
+const started = (actual: number): Partial<Operation> => ({
+  state: "in_progress",
+  actual,
+})
+const span = (...b: [number, number][]): Partial<Operation> => ({
+  bookings: b.map(([day, hours]) => ({ day: D(day), hours })),
+})
+/** Finished steps that came before what's on the board now. */
+function history(id: string, list: OpInput[]) {
+  const j = jobs.find((x) => x.id === id)!
+  const before = ops.length
+  job(j.id, j.customer, j.due, j.priority, list)
+  jobs.pop() // the job already exists; only its earlier steps are new
+  for (const o of ops.slice(before)) o.jobId = j.id
+}
+history("81114", [["0", "Laser Cut", "laser", "dev", 3, 2, done(2.8)]])
+history("81132", [["0", "Laser Cut", "laser", "hemi", 4, 3, done(3.6)]])
+history("81130", [["0", "Laser Cut", "laser", "dev", 2.5, 1, done(2.5)]])
+history("81120", [
+  ["a", "Laser Cut", "laser", "aroha", 2, 2, done(1.9)],
+  ["b", "Brake Press", "brake", "ben", 3, 3, done(2.7)],
+])
+history("81155 B", [["0", "Laser Cut", "laser", "hemi", 3, 4, done(3)]])
+history("81109", [
+  ["a", "Laser Cut", "laser", "ella", 2, 1, done(2)],
+  [
+    "b",
+    "Mig Weld",
+    "mig",
+    "grace",
+    3,
+    3,
+    { ...done(2.9), ...span([3, 1.5], [4, 1.5]) },
+  ],
+])
+history("81144", [
+  ["a", "Brake Press", "brake", "dev", 3, 2, done(2.6)],
+  ["b", "Mig Weld", "mig", "ben", 4, 4, done(3.8)],
+])
+history("81132", [["g", "Grind Deburr", "grind", "grace", 3, 7, started(1.4)]])
+
+/* Jobs that run across both weeks: done → in progress → scheduled. */
+job("81162", "Otago Ag Equipment", D(18), "high", [
+  [
+    "1",
+    "Laser Cut",
+    "laser",
+    "dev",
+    6,
+    3,
+    { ...done(5.6), ...span([3, 3], [4, 3]) },
+  ],
+  ["2", "Brake Press", "brake", "ben", 5, 7, { ...started(2.5), after: ["1"] }],
+  [
+    "3",
+    "Mig Weld",
+    "mig",
+    "grace",
+    6,
+    8,
+    { ...span([8, 3], [9, 3]), after: ["2"] },
+  ],
+  ["4", "Powder Coating", "powder", "ella", 3, 14, { after: ["3"] }],
+  ["5", "Assembly", "assembly", "hemi", 4, 15, { after: ["4"] }],
+])
+job("81163", "Northland Marine Fabrication", D(21), "medium", [
+  ["1", "Laser Cut", "laser", "aroha", 4, 2, done(3.7)],
+  [
+    "2",
+    "Tig Weld",
+    "tig",
+    "chloe",
+    8,
+    7,
+    { ...started(3), ...span([7, 4], [8, 4]), after: ["1"] },
+  ],
+  ["3", "Grind Deburr", "grind", "finn", 3, 10, { after: ["2"] }],
+  ["4", "Powder Coating", "powder", "ella", 3, 16, { after: ["3"] }],
+])
+job("81164", "Bay Engineering Supplies", D(22), "low", [
+  ["1", "Laser Cut", "laser", "hemi", 5, 14, span([14, 2.5], [15, 2.5])],
+  ["2", "Brake Press", "brake", "dev", 4, 16, { after: ["1"] }],
+  [
+    "3",
+    "Mig Weld",
+    "mig",
+    "ben",
+    6,
+    17,
+    { ...span([17, 3], [18, 3]), after: ["2"] },
+  ],
+  ["4", "Assembly", "assembly", "finn", 4, 21, { after: ["3"] }],
+])
+
 /* Backlog: jobs whose steps are not scheduled yet (drives "Unscheduled ops") */
 const backlogPatterns: [string, string][][] = [
   [

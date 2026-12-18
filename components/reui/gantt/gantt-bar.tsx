@@ -418,9 +418,17 @@ function GanttBar<TData = unknown>({
         {trigger}
         {tipOpen && !anyInteracting && (
           <TooltipContent side="top" className="pointer-events-none">
-            <div className="font-medium">{event.title}</div>
-            <div className="opacity-80">{timeLabel}</div>
-            {plannedLabel && <div className="opacity-80">{plannedLabel}</div>}
+            {viewConfig.renderEventTooltip ? (
+              viewConfig.renderEventTooltip(renderProps)
+            ) : (
+              <>
+                <div className="font-medium">{event.title}</div>
+                <div className="opacity-80">{timeLabel}</div>
+                {plannedLabel && (
+                  <div className="opacity-80">{plannedLabel}</div>
+                )}
+              </>
+            )}
           </TooltipContent>
         )}
       </Tooltip>

@@ -109,9 +109,10 @@ function Board() {
       </div>
       {/* Floating, so adding a block is always one click away however far you scroll.
           It rides the bottom of the work pane and stays clear of the content's end. */}
-      {/* Bottom left, in the page's wide side margin: never over content. Only the
-          plus shows; the label slides out on hover or keyboard focus. */}
-      <div className="pointer-events-none sticky bottom-5 z-40 hidden justify-start pb-5 lg:-ms-[52px] lg:flex 2xl:-ms-[72px]">
+      {/* Bottom left, in the page's wide side margin: never over content. Same
+          height and baseline as the Ask bar (48px, 20px up), so the two line up.
+          Only the plus shows; the label slides out on hover or keyboard focus. */}
+      <div className="pointer-events-none fixed bottom-5 left-2 z-40 hidden lg:flex 2xl:left-6">
         <Tooltip>
           <TooltipTrigger
             render={
@@ -119,9 +120,9 @@ function Board() {
                 type="button"
                 onClick={() => setPaletteOpen(true, "add")}
                 aria-label="Add a block to the board"
-                className="group/add pointer-events-auto flex h-11 items-center rounded-full bg-foreground p-1.5 text-sm font-medium text-background shadow-[0_10px_30px_-8px_rgb(0_0_0/0.45),0_2px_6px_-2px_rgb(0_0_0/0.2)] transition-transform duration-150 ease-out focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none active:scale-[0.97] motion-reduce:transition-none"
+                className="group/add pointer-events-auto flex h-12 items-center rounded-full bg-foreground p-1.5 text-sm font-medium text-background shadow-[0_10px_30px_-8px_rgb(0_0_0/0.45),0_2px_6px_-2px_rgb(0_0_0/0.2)] transition-transform duration-150 ease-out focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none active:scale-[0.97] motion-reduce:transition-none"
               >
-                <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-background/15 transition-transform duration-200 ease-out group-hover/add:rotate-90 motion-reduce:transition-none">
+                <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-background/15 transition-transform duration-200 ease-out group-hover/add:rotate-90 motion-reduce:transition-none">
                   <IconPlus className="size-4" aria-hidden />
                 </span>
                 {/* The label grows out of the circle: width and fade on a strong ease-out,

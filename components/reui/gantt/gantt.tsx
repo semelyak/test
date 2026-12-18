@@ -1466,6 +1466,8 @@ interface GanttViewConfig<TData = unknown> {
   rowAlign: GanttRowAlign
   classNames?: GanttClassNames
   renderEvent?: (props: GanttRenderEventProps<TData>) => ReactNode
+  /** Local addition: replaces the bar tooltip's content (title and dates by default). */
+  renderEventTooltip?: (props: GanttRenderEventProps<TData>) => ReactNode
   /**
    * Right-click menu for a bar: return shadcn ContextMenu items (the primitive
    * wraps every bar in a ContextMenu and renders this as its content). Read
@@ -1608,6 +1610,7 @@ const VIEW_CONFIG_KEYS: Array<keyof GanttViewConfig> = [
   "rowAlign",
   "classNames",
   "renderEvent",
+  "renderEventTooltip",
   "renderEventMenu",
   "renderResourceLabel",
   "renderResourceMenu",

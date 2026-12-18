@@ -51,7 +51,7 @@ import {
   TODAY,
   type ISODate,
 } from "@/lib/dates"
-import { isLate, opEnd, opStart } from "@/lib/shop"
+import { isLate, opEnd, opStart, personName, wcName } from "@/lib/shop"
 import { useShop } from "@/lib/store"
 import type {
   GanttViewSettings,
@@ -145,7 +145,24 @@ function buildTree(
   groupBy: GroupBy,
   opts: { jobIds?: string[]; before?: ShopData } = {}
 ) {
-  const groups = groupsOf(d, groupBy, opts.jobIds).filter((g) => g.ops.length)
+  // Read like a real plan: steps in the order they happen (unscheduled last), and
+  // groups by when their work starts, groups with nothing scheduled at the end.
+  // A chat answer about given jobs keeps the order it was asked in.
+  const startOf = (o: Operation) => opStart(o) ?? "9999-12-31"
+  const groups = groupsOf(d, groupBy, opts.jobIds)
+    .filter((g) => g.ops.length)
+    .map((g) => ({
+      ...g,
+      ops: [...g.ops].sort((a, b) =>
+        startOf(a) < startOf(b) ? -1 : startOf(a) > startOf(b) ? 1 : 0
+      ),
+    }))
+  if (groupBy === "job" && !opts.jobIds)
+    groups.sort((a, b) => {
+      const sa = startOf(a.ops[0])
+      const sb = startOf(b.ops[0])
+      return sa < sb ? -1 : sa > sb ? 1 : 0
+    })
   const resources: GanttResource[] = groups.map((g) => ({
     id: g.id,
     title: g.title,
@@ -323,6 +340,102 @@ const TIME_ZONES: Array<{ id: string; label: string; value?: string }> = [
   { id: "tokyo", label: "Tokyo", value: "Asia/Tokyo" },
   { id: "kolkata", label: "Kolkata", value: "Asia/Kolkata" },
 ]
+
+/** Short day label: "Wed 2 Dec". */
+const day = (iso: ISODate) => fmtDay(iso).replace(",", "")
+
+/**
+ * What someone hovering a bar wants to know: which step of which job, where it
+ * stands, who has it and where, when, how much is done, and what it waits on.
+ */
+function StepTooltip({ data, opId }: { data: ShopData; opId: string }) {
+  const o = data.ops[opId]
+  if (!o) return null
+  const job = data.jobs[o.jobId]
+  const s = opStart(o)
+  const e = opEnd(o)
+  const planned = o.budget || o.hours
+  const pct =
+    o.state === "done" ? 100 : Math.round(Math.min(1, o.actual / planned) * 100)
+  const late = o.state !== "done" && isLate(data, o)
+  const status =
+    o.state === "done"
+      ? { label: "Done", dot: "bg-ok" }
+      : o.state === "on_hold"
+        ? {
+            label: `On hold${o.holdReason ? ` · ${o.holdReason}` : ""}`,
+            dot: "bg-muted-foreground",
+          }
+        : late
+          ? { label: "Will finish after the due date", dot: "bg-bad" }
+          : o.state === "in_progress"
+            ? { label: `In progress · ${pct}% done`, dot: "bg-warning" }
+            : { label: "Not started", dot: "bg-background/50" }
+  const waiting = o.after
+    .map((id) => data.ops[id])
+    .filter((p) => p && p.state !== "done")
+  const missing = data.materials.filter(
+    (m) => m.opId === o.id && m.state !== "received"
+  )
+  const hours = (h: number) => `${Math.round(h * 10) / 10} h`
+  return (
+    <div className="flex max-w-72 flex-col gap-1.5 py-0.5 text-left">
+      <div>
+        <div className="font-medium">
+          {o.name} · Job {o.jobId}
+        </div>
+        {job && <div className="opacity-70">{job.customer}</div>}
+      </div>
+      <div className="flex items-center gap-1.5">
+        <span
+          aria-hidden
+          className={cn("size-1.5 shrink-0 rounded-full", status.dot)}
+        />
+        {status.label}
+      </div>
+      <div className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5">
+        <span className="opacity-60">Who</span>
+        <span>
+          {o.personId ? personName(data, o.personId) : "Unassigned"} ·{" "}
+          {wcName(data, o.station)}
+        </span>
+        {s && e && (
+          <>
+            <span className="opacity-60">When</span>
+            <span>{s === e ? day(s) : `${day(s)} – ${day(e)}`}</span>
+          </>
+        )}
+        <span className="opacity-60">Hours</span>
+        <span>
+          {o.actual > 0 || o.state === "done"
+            ? `${hours(o.actual)} of ${hours(planned)}`
+            : `${hours(planned)} planned`}
+        </span>
+        {job && (
+          <>
+            <span className="opacity-60">Due</span>
+            <span className={cn(late && "font-medium text-bad")}>
+              {day(job.due)}
+            </span>
+          </>
+        )}
+      </div>
+      {waiting.length > 0 && (
+        <div className="opacity-80">
+          Waits for {waiting.map((p) => p.name).join(", ")}
+        </div>
+      )}
+      {missing.map((m) => (
+        <div key={m.id} className="opacity-80">
+          {m.name}:{" "}
+          {m.state === "ordered" && m.eta
+            ? `ordered, arrives ${day(m.eta)}`
+            : "not ordered yet"}
+        </div>
+      ))}
+    </div>
+  )
+}
 
 /** Every option's default; "Reset to defaults" returns here. */
 export const GANTT_VIEW_DEFAULTS: GanttViewSettings = {
@@ -773,6 +886,9 @@ export function ReuiGantt({
                 </label>
               )
             }
+            renderEventTooltip={({ occurrence }) => (
+              <StepTooltip data={data} opId={String(occurrence.event.id)} />
+            )}
             renderNoResources={() => (
               <p className="px-4 py-8 text-sm text-muted-foreground">
                 {query.trim() ? (
