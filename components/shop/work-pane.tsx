@@ -56,17 +56,19 @@ export function WorkTabs() {
 /** The work area: only the tab panels; the tab list sits in the top bar. */
 export function WorkPane() {
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto pt-3">
-      <TabsContent value="board" className="m-0">
+    // No padding on the scroller itself: sticky headers pin to its padding edge, and
+    // anything in that strip would show above them. The breathing room lives in the panels.
+    <div className="min-h-0 flex-1 overflow-y-auto">
+      <TabsContent value="board" className="m-0 pt-3">
         <Board />
       </TabsContent>
-      <TabsContent value="needs" className="m-0">
+      <TabsContent value="needs" className="m-0 pt-3">
         <NeedsYou />
       </TabsContent>
-      <TabsContent value="activity" className="m-0">
+      <TabsContent value="activity" className="m-0 pt-3">
         <ActivityTab />
       </TabsContent>
-      <TabsContent value="context" className="m-0">
+      <TabsContent value="context" className="m-0 pt-3">
         <ContextTab />
       </TabsContent>
     </div>
