@@ -24,6 +24,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { DatePicker } from "@/components/shop/date-picker"
 import { missingFields } from "@/lib/assistant"
 import { addDays, fmtDay, startOfWeek, TODAY } from "@/lib/dates"
 import { customers, ERP_NAME } from "@/lib/seed"
@@ -229,10 +230,10 @@ export function JobForm({ formId, live }: { formId: string; live: boolean }) {
         missing={!form.due}
         first={firstMissing === "due date"}
       >
-        <Input
-          type="date"
+        <DatePicker
           value={form.due}
-          onChange={(e) => set({ due: e.target.value })}
+          onChange={(due) => set({ due })}
+          placeholder="Pick a due date"
         />
         <div className="flex flex-wrap gap-1.5">
           {dueChips.map(([d, hint]) => (

@@ -18,7 +18,8 @@ import type * as React from "react"
 import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
+import { Calendar } from "@/components/ui/calendar"
+import { calendarDefaults, dateToIso, isoToDate } from "@/components/shop/date-picker"
 import {
   Popover,
   PopoverContent,
@@ -1312,20 +1313,28 @@ function PeriodPicker({
           </Button>
         }
       />
-      <PopoverContent align="start" className="w-80 gap-1 p-1.5">
-        {PRESETS.map((p) => (
-          <button
-            key={p.label}
-            type="button"
-            onClick={() => apply(p.view())}
-            className="rounded-lg px-2.5 py-1.5 text-left text-sm transition-colors hover:bg-foreground/[0.05]"
-          >
-            {p.label}
-          </button>
-        ))}
-        <Separator className="my-1" />
+      <PopoverContent
+        align="start"
+        className="w-auto flex-row gap-0 p-1.5 max-sm:flex-col"
+      >
+        <div className="flex w-36 flex-col gap-0.5 max-sm:w-full">
+          {PRESETS.map((p) => (
+            <button
+              key={p.label}
+              type="button"
+              onClick={() => apply(p.view())}
+              className="rounded-lg px-2.5 py-1.5 text-left text-sm transition-colors hover:bg-foreground/[0.05]"
+            >
+              {p.label}
+            </button>
+          ))}
+        </div>
+        <Separator
+          orientation="vertical"
+          className="mx-1.5 self-stretch max-sm:hidden"
+        />
         <form
-          className="flex flex-col gap-2 p-1.5"
+          className="flex flex-col gap-3 p-1.5"
           onSubmit={(e) => {
             e.preventDefault()
             if (!valid) return
@@ -1339,36 +1348,22 @@ function PeriodPicker({
             })
           }}
         >
-          <span className="text-xs font-medium text-muted-foreground">
-            Custom range
-          </span>
-          <div className="grid grid-cols-2 gap-2">
-            <label className="flex flex-col gap-1 text-xs text-muted-foreground">
-              From
-              <Input
-                type="date"
-                value={from}
-                onChange={(e) => setFrom(e.target.value)}
-                className="h-8 px-2.5 text-xs"
-              />
-            </label>
-            <label className="flex flex-col gap-1 text-xs text-muted-foreground">
-              To
-              <Input
-                type="date"
-                value={to}
-                onChange={(e) => setTo(e.target.value)}
-                className="h-8 px-2.5 text-xs"
-              />
-            </label>
-          </div>
-          {!valid && (
-            <span className="text-xs text-bad">
-              The end must be after the start.
-            </span>
-          )}
+          <Calendar
+            mode="range"
+            selected={{
+              from: from ? isoToDate(from) : undefined,
+              to: to ? isoToDate(to) : undefined,
+            }}
+            defaultMonth={from ? isoToDate(from) : undefined}
+            onSelect={(r) => {
+              setFrom(r?.from ? dateToIso(r.from) : "")
+              setTo(r?.to ? dateToIso(r.to) : "")
+            }}
+            {...calendarDefaults}
+            className="mx-auto p-0"
+          />
           <Button type="submit" size="sm" disabled={!valid}>
-            Show these dates
+            {valid ? `Show ${fmtPeriod(from, to)}` : "Pick an end date"}
           </Button>
         </form>
       </PopoverContent>
