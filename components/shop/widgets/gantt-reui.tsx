@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { Gantt, type GanttApi } from "@/components/reui/gantt/gantt"
 import type { GanttI18nOverrides } from "@/components/reui/gantt/gantt-i18n"
 import {
@@ -46,6 +46,7 @@ import {
   addDays,
   addWorkingDays,
   daysBetween,
+  startOfWeek,
   fmtDay,
   isWeekend,
   TODAY,
@@ -62,6 +63,9 @@ import type {
 } from "@/lib/types"
 
 /* ───────────── Our shop data → ReUI's tree and bars ───────────── */
+
+/** Width of one day column at ReUI's Month scale. */
+const DAY_PX = 66
 
 const ROWS_LABEL: Record<GroupBy, string> = {
   job: "Jobs and steps",
@@ -116,20 +120,44 @@ function groupsOf(d: ShopData, groupBy: GroupBy, jobIds?: string[]) {
       ops: ops.filter((o) => o.jobId === j.id),
     }))
   const live = ops.filter((o) => o.state !== "done" && o.bookings.length)
+  // People and work centres carry this week's booked hours in their title, so
+  // the group row says how loaded it is (a % done means nothing for a person).
+  const week = new Set(
+    daysBetween(startOfWeek(TODAY), addDays(startOfWeek(TODAY), 4))
+  )
+  const weekHours = (list: Operation[]) =>
+    Math.round(
+      list.reduce(
+        (t, o) =>
+          t +
+          o.bookings
+            .filter((b) => week.has(b.day))
+            .reduce((x, b) => x + b.hours, 0),
+        0
+      ) * 10
+    ) / 10
   if (groupBy === "workCentre")
-    return d.workCentres.map((w) => ({
-      id: `wc:${w.id}`,
-      title: w.name,
-      ops: live.filter((o) => o.station === w.id),
-    }))
+    return d.workCentres.map((w) => {
+      const mine = live.filter((o) => o.station === w.id)
+      return {
+        id: `wc:${w.id}`,
+        title: `${w.name} · ${weekHours(mine)} h this week`,
+        ops: mine,
+      }
+    })
   return [
     ...d.people,
     { id: "", name: "Unassigned", capacity: 0, stations: [] },
-  ].map((p) => ({
-    id: `p:${p.id || "none"}`,
-    title: p.name,
-    ops: live.filter((o) => (o.personId ?? "") === p.id),
-  }))
+  ].map((p) => {
+    const mine = live.filter((o) => (o.personId ?? "") === p.id)
+    return {
+      id: `p:${p.id || "none"}`,
+      title: p.id
+        ? `${p.name} · ${weekHours(mine)} of ${p.capacity * 5} h this week`
+        : `${p.name} · ${weekHours(mine)} h this week`,
+      ops: mine,
+    }
+  })
 }
 
 function baselineOf(was: Operation | undefined, s: ISODate, e: ISODate) {
@@ -341,6 +369,50 @@ const TIME_ZONES: Array<{ id: string; label: string; value?: string }> = [
   { id: "kolkata", label: "Kolkata", value: "Asia/Kolkata" },
 ]
 
+/**
+ * Steps booked on a day that is over capacity, for their person or their work
+ * centre, with a plain sentence saying which. Done work doesn't count.
+ */
+function overloads(d: ShopData) {
+  const out = new Map<string, string[]>()
+  const live = Object.values(d.ops).filter((o) => o.state !== "done")
+  const add = (
+    key: (o: Operation) => string | undefined,
+    cap: (k: string) => number,
+    say: (k: string, h: number, c: number, day: ISODate) => string
+  ) => {
+    const sum = new Map<string, number>()
+    for (const o of live)
+      for (const b of o.bookings) {
+        const k = key(o)
+        if (!k) continue
+        sum.set(`${k}|${b.day}`, (sum.get(`${k}|${b.day}`) ?? 0) + b.hours)
+      }
+    for (const o of live)
+      for (const b of o.bookings) {
+        const k = key(o)
+        if (!k) continue
+        const h = Math.round((sum.get(`${k}|${b.day}`) ?? 0) * 10) / 10
+        const c = cap(k)
+        if (c > 0 && h > c)
+          out.set(o.id, [...(out.get(o.id) ?? []), say(k, h, c, b.day)])
+      }
+  }
+  add(
+    (o) => o.personId,
+    (k) => d.people.find((p) => p.id === k)?.capacity ?? 0,
+    (k, h, c, day) =>
+      `${personName(d, k)} has ${h} h on ${fmtDay(day).replace(",", "")} (${c} h day)`
+  )
+  add(
+    (o) => o.station,
+    (k) => d.workCentres.find((w) => w.id === k)?.capacity ?? 0,
+    (k, h, c, day) =>
+      `${wcName(d, k)} is booked ${h} of ${c} h on ${fmtDay(day).replace(",", "")}`
+  )
+  return out
+}
+
 /** Short day label: "Wed 2 Dec". */
 const day = (iso: ISODate) => fmtDay(iso).replace(",", "")
 
@@ -348,7 +420,16 @@ const day = (iso: ISODate) => fmtDay(iso).replace(",", "")
  * What someone hovering a bar wants to know: which step of which job, where it
  * stands, who has it and where, when, how much is done, and what it waits on.
  */
-function StepTooltip({ data, opId }: { data: ShopData; opId: string }) {
+function StepTooltip({
+  data,
+  opId,
+  warnings,
+}: {
+  data: ShopData
+  opId: string
+  /** Over-capacity notes for this step's day(s). */
+  warnings?: string[]
+}) {
   const o = data.ops[opId]
   if (!o) return null
   const job = data.jobs[o.jobId]
@@ -425,6 +506,15 @@ function StepTooltip({ data, opId }: { data: ShopData; opId: string }) {
           Waits for {waiting.map((p) => p.name).join(", ")}
         </div>
       )}
+      {[...new Set(warnings ?? [])].map((w) => (
+        <div key={w} className="flex items-start gap-1.5 font-medium">
+          <span
+            aria-hidden
+            className="mt-1.5 size-1.5 shrink-0 rounded-full bg-bad"
+          />
+          {w}
+        </div>
+      ))}
       {missing.map((m) => (
         <div key={m.id} className="opacity-80">
           {m.name}:{" "}
@@ -629,12 +719,29 @@ export function ReuiGantt({
     () => buildTree(data, spec.groupBy, { jobIds: spec.jobIds, before }),
     [data, spec.groupBy, spec.jobIds, before]
   )
+  // Over-capacity steps: outlined on the board, explained in their tooltip.
+  const over = useMemo(() => overloads(data), [data])
+  // Outside the job view a job's steps sit on different rows, so its arrows
+  // would cross the whole chart: show them only for the bar in hand.
+  const [hoverId, setHoverId] = useState<string | null>(null)
   // Quick filter: a group that matches keeps all its rows; otherwise only the
   // rows that match stay, and groups left empty drop out.
   const [query, setQuery] = useState("")
   const { resources, events } = useMemo(() => {
     const q = query.trim().toLowerCase()
-    if (!q) return tree
+    const calm =
+      spec.groupBy === "job"
+        ? tree.events
+        : tree.events.map((e) => ({
+            ...e,
+            dependencies:
+              hoverId == null
+                ? []
+                : e.id === hoverId
+                  ? e.dependencies
+                  : (e.dependencies ?? []).filter((x) => x === hoverId),
+          }))
+    if (!q) return { resources: tree.resources, events: calm }
     const hit = (t: string) => t.toLowerCase().includes(q)
     const resources = tree.resources.flatMap((g) => {
       if (hit(g.title)) return [g]
@@ -646,9 +753,9 @@ export function ReuiGantt({
     )
     return {
       resources,
-      events: tree.events.filter((e) => keep.has(String(e.resourceId))),
+      events: calm.filter((e) => keep.has(String(e.resourceId))),
     }
-  }, [tree, query])
+  }, [tree, query, hoverId, spec.groupBy])
   const apiRef = useRef<GanttApi | null>(null)
 
   // Folded groups, kept per grouping and saved with the tile on the board.
@@ -672,10 +779,35 @@ export function ReuiGantt({
   // The chat points at a step: select its bar (opening its group if folded);
   // a click also jumps to its date and brings the Gantt into view.
   const rootRef = useRef<HTMLDivElement>(null)
+  // The opening view depends on how wide the timeline is, so measure first.
+  const [boardWidth, setBoardWidth] = useState(0)
+  useLayoutEffect(() => {
+    const w = rootRef.current?.clientWidth ?? 0
+    if (w) setBoardWidth(w)
+  }, [])
   const live = useRef({ events, resources, collapsed })
   useEffect(() => {
     live.current = { events, resources, collapsed }
   })
+  // Hovering a person in Load by person picks out all their bars here.
+  useEffect(() => {
+    if (place !== "board") return
+    return useShop.subscribe((st, prev) => {
+      if (st.focusPerson === prev.focusPerson) return
+      const api = apiRef.current
+      if (!api) return
+      const who = st.focusPerson
+      if (!who) return api.clearSelection()
+      const keys = api
+        .getOccurrences()
+        .filter(
+          (o) =>
+            (st.data.ops[String(o.eventId)]?.personId ?? "unassigned") === who
+        )
+        .map((o) => o.key)
+      api.select({ eventKeys: keys })
+    })
+  }, [place])
   useEffect(() => {
     if (place !== "board") return
     return useShop.subscribe((st, prev) => {
@@ -822,6 +954,15 @@ export function ReuiGantt({
     <div
       // Native look: every inner rule uses our hairline tone, not ReUI's border grey.
       ref={rootRef}
+      onPointerOver={(e) => {
+        if (spec.groupBy === "job") return
+        const id =
+          (e.target as HTMLElement)
+            .closest<HTMLElement>("[data-slot=gantt-bar]")
+            ?.getAttribute("data-event-id") ?? null
+        if (id !== hoverId) setHoverId(id)
+      }}
+      onPointerLeave={() => hoverId && setHoverId(null)}
       // The bar the chat points at gets a clear outline, not ReUI's faint tint.
       className="w-full overflow-hidden rounded-xl bg-card ring-1 ring-foreground/10 [&_*]:border-foreground/[0.07] [&_[data-slot=gantt-bar][data-selected]]:ring-2 [&_[data-slot=gantt-bar][data-selected]]:ring-foreground/70 [&_[data-slot=gantt-bar][data-selected]]:ring-offset-1 [&_[data-slot=gantt-bar][data-selected]]:ring-offset-card"
       style={compact ? { height: chatHeight } : undefined}
@@ -829,153 +970,190 @@ export function ReuiGantt({
     >
       <div>
         <div>
-          <Gantt
-            key={spec.groupBy}
-            events={events}
-            onEventsChange={() => {}}
-            resources={resources}
-            defaultScale="month"
-            defaultDate={toDate(spec.window?.from ?? TODAY)}
-            weekStartsOn={1}
-            treeHeaderActions={
-              groupIds.length > 1 ? (
-                // One chevron for every group, in line with the rows' own chevrons.
-                <button
-                  type="button"
-                  aria-label={allCollapsed ? "Expand all" : "Collapse all"}
-                  aria-expanded={!allCollapsed}
-                  title={allCollapsed ? "Expand all" : "Collapse all"}
-                  onClick={() => setCollapsed(allCollapsed ? [] : groupIds)}
-                  className="flex size-5 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-foreground/[0.06] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
-                >
-                  <IconChevronDown
-                    aria-hidden
-                    className={cn(
-                      "size-3.5 transition-transform duration-150 ease-out motion-reduce:transition-none",
-                      allCollapsed && "-rotate-90 rtl:rotate-90"
+          {/* Over-capacity steps get a dashed red outline (ids are our own op ids). */}
+          {over.size > 0 && (
+            <style>
+              {[...over.keys()]
+                .map(
+                  (id) =>
+                    `[data-event-id="${id.replace(/"/g, '\\"')}"]{outline:1.5px dashed var(--bad);outline-offset:1px}`
+                )
+                .join("")}
+            </style>
+          )}
+          {compact || boardWidth > 0 ? (
+            <Gantt
+              key={spec.groupBy}
+              events={events}
+              onEventsChange={() => {}}
+              resources={resources}
+              defaultScale="month"
+              defaultDate={toDate(spec.window?.from ?? TODAY)}
+              weekStartsOn={1}
+              treeHeaderActions={
+                groupIds.length > 1 ? (
+                  // One chevron for every group, in line with the rows' own chevrons.
+                  <button
+                    type="button"
+                    aria-label={allCollapsed ? "Expand all" : "Collapse all"}
+                    aria-expanded={!allCollapsed}
+                    title={allCollapsed ? "Expand all" : "Collapse all"}
+                    onClick={() => setCollapsed(allCollapsed ? [] : groupIds)}
+                    className="flex size-5 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-foreground/[0.06] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
+                  >
+                    <IconChevronDown
+                      aria-hidden
+                      className={cn(
+                        "size-3.5 transition-transform duration-150 ease-out motion-reduce:transition-none",
+                        allCollapsed && "-rotate-90 rtl:rotate-90"
+                      )}
+                    />
+                  </button>
+                ) : undefined
+              }
+              treeHeaderFilter={
+                compact ? undefined : (
+                  // No fill: the icon sits in the chevron gutter and the text lines up with the labels.
+                  <label className="flex h-6 w-full items-center gap-1 text-xs text-muted-foreground">
+                    <span className="flex w-5 shrink-0 justify-center">
+                      <IconSearch className="size-3.5" aria-hidden />
+                    </span>
+                    <input
+                      value={query}
+                      onChange={(e) => setQuery(e.target.value)}
+                      onKeyDown={(e) => e.key === "Escape" && setQuery("")}
+                      placeholder={`Filter ${ROWS_LABEL[spec.groupBy].toLowerCase()}`}
+                      aria-label="Filter rows"
+                      className="min-w-0 flex-1 bg-transparent text-foreground outline-none placeholder:text-muted-foreground"
+                    />
+                    {query && (
+                      <button
+                        type="button"
+                        aria-label="Clear filter"
+                        onClick={() => setQuery("")}
+                        className="rounded-sm hover:text-foreground"
+                      >
+                        <IconX className="size-3.5" aria-hidden />
+                      </button>
                     )}
-                  />
-                </button>
-              ) : undefined
-            }
-            treeHeaderFilter={
-              compact ? undefined : (
-                // No fill: the icon sits in the chevron gutter and the text lines up with the labels.
-                <label className="flex h-6 w-full items-center gap-1 text-xs text-muted-foreground">
-                  <span className="flex w-5 shrink-0 justify-center">
-                    <IconSearch className="size-3.5" aria-hidden />
-                  </span>
-                  <input
-                    value={query}
-                    onChange={(e) => setQuery(e.target.value)}
-                    onKeyDown={(e) => e.key === "Escape" && setQuery("")}
-                    placeholder={`Filter ${ROWS_LABEL[spec.groupBy].toLowerCase()}`}
-                    aria-label="Filter rows"
-                    className="min-w-0 flex-1 bg-transparent text-foreground outline-none placeholder:text-muted-foreground"
-                  />
-                  {query && (
-                    <button
-                      type="button"
-                      aria-label="Clear filter"
-                      onClick={() => setQuery("")}
-                      className="rounded-sm hover:text-foreground"
-                    >
-                      <IconX className="size-3.5" aria-hidden />
-                    </button>
+                  </label>
+                )
+              }
+              renderEventTooltip={({ occurrence }) => (
+                <StepTooltip
+                  data={data}
+                  opId={String(occurrence.event.id)}
+                  warnings={over.get(String(occurrence.event.id))}
+                />
+              )}
+              getSummaryProgress={
+                spec.groupBy === "job" ? undefined : () => null
+              }
+              initialCenter={
+                compact
+                  ? "now"
+                  : // Today sits ~1.5 days in from the left whatever the width:
+                    // a glimpse of last week, most of the screen for what's ahead.
+                    new Date(
+                      toDate(TODAY).getTime() +
+                        Math.max(
+                          0,
+                          (boardWidth - (compact ? 168 : 240)) / DAY_PX / 2 -
+                            1.5
+                        ) *
+                          864e5
+                    )
+              }
+              renderNoResources={() => (
+                <p className="px-4 py-8 text-sm text-muted-foreground">
+                  {query.trim() ? (
+                    <>
+                      Nothing matches “{query.trim()}”.{" "}
+                      <button
+                        type="button"
+                        className="text-foreground underline underline-offset-2"
+                        onClick={() => setQuery("")}
+                      >
+                        Clear the filter
+                      </button>
+                    </>
+                  ) : (
+                    "Nothing scheduled to show."
                   )}
-                </label>
-              )
-            }
-            renderEventTooltip={({ occurrence }) => (
-              <StepTooltip data={data} opId={String(occurrence.event.id)} />
-            )}
-            renderNoResources={() => (
-              <p className="px-4 py-8 text-sm text-muted-foreground">
-                {query.trim() ? (
-                  <>
-                    Nothing matches “{query.trim()}”.{" "}
-                    <button
-                      type="button"
-                      className="text-foreground underline underline-offset-2"
-                      onClick={() => setQuery("")}
-                    >
-                      Clear the filter
-                    </button>
-                  </>
-                ) : (
-                  "Nothing scheduled to show."
-                )}
-              </p>
-            )}
-            collapsedGroups={collapsed}
-            onCollapsedGroupsChange={setCollapsed}
-            onEventUpdate={onEventUpdate}
-            canDropEvent={canDropEvent}
-            onEventClick={(occ) =>
-              send(`Tell me about job ${data.ops[String(occ.event.id)]?.jobId}`)
-            }
-            apiRef={apiRef}
-            locale={activeLocale.locale}
-            i18n={{
-              ...activeLocale.i18n,
-              labels: {
-                ...activeLocale.i18n?.labels,
-                // The tree header names what the rows are (English only; other
-                // languages keep ReUI's own word).
-                ...(activeLocale.id === "en" && {
-                  resources: ROWS_LABEL[spec.groupBy],
-                }),
-              },
-            }}
-            timeZone={activeTimeZone.value}
-            treePanel={{ width: compact ? 168 : 240 }}
-            rowCheckboxes={view.rowCheckboxes}
-            summaryBars={view.summaryBars}
-            zoomControl={view.zoomControl}
-            offscreenIndicators={view.offscreenIndicators}
-            infiniteScroll={view.infiniteScroll}
-            nowIndicator={view.nowIndicator}
-            offDays={view.offDays}
-            dragCreate={view.dragCreate}
-            displayScheduleHint={view.displayScheduleHint}
-            barLabel={view.barLabel}
-            timelineLines={view.timelineLines}
-            interactions={
-              readOnly
-                ? { drag: false, resize: false, selectSlot: false }
-                : {
-                    drag: view.drag,
-                    resize: view.resize,
-                    selectSlot: view.selectSlot,
-                  }
-            }
-            canSelectSlot={canSelectSlot}
-            onSelectSlot={handleSelectSlot}
-            className={
-              compact
-                ? "h-full w-full"
-                : view.fullHeight
-                  ? // Focus: fills the screen below the app bar and the block title.
-                    "h-[calc(100dvh-11rem)] min-h-[420px] w-full"
-                  : // On the board it shares the page, so the overview stays in reach.
-                    "h-[90vh] min-h-[570px] w-full"
-            }
-          >
-            {compact ? (
-              // In chat: just where you are and how to move - title, then ‹ Today ›.
-              <GanttNav className="flex-nowrap gap-1 py-1.5 ps-4 pe-2">
-                <GanttTitle className="min-w-0 truncate text-sm" />
-                <div className="grow" />
-                <GanttNavPrev />
-                <GanttNavToday />
-                <GanttNavNext />
-              </GanttNav>
-            ) : (
-              // Settings live in the block's ⋯ menu; the bar keeps only navigation.
-              <GanttNav />
-            )}
-            <GanttView />
-          </Gantt>
+                </p>
+              )}
+              collapsedGroups={collapsed}
+              onCollapsedGroupsChange={setCollapsed}
+              onEventUpdate={onEventUpdate}
+              canDropEvent={canDropEvent}
+              onEventClick={(occ) =>
+                send(
+                  `Tell me about job ${data.ops[String(occ.event.id)]?.jobId}`
+                )
+              }
+              apiRef={apiRef}
+              locale={activeLocale.locale}
+              i18n={{
+                ...activeLocale.i18n,
+                labels: {
+                  ...activeLocale.i18n?.labels,
+                  // The tree header names what the rows are (English only; other
+                  // languages keep ReUI's own word).
+                  ...(activeLocale.id === "en" && {
+                    resources: ROWS_LABEL[spec.groupBy],
+                  }),
+                },
+              }}
+              timeZone={activeTimeZone.value}
+              treePanel={{ width: compact ? 168 : 240 }}
+              rowCheckboxes={view.rowCheckboxes}
+              summaryBars={view.summaryBars}
+              zoomControl={view.zoomControl}
+              offscreenIndicators={view.offscreenIndicators}
+              infiniteScroll={view.infiniteScroll}
+              nowIndicator={view.nowIndicator}
+              offDays={view.offDays}
+              dragCreate={view.dragCreate}
+              displayScheduleHint={view.displayScheduleHint}
+              barLabel={view.barLabel}
+              timelineLines={view.timelineLines}
+              interactions={
+                readOnly
+                  ? { drag: false, resize: false, selectSlot: false }
+                  : {
+                      drag: view.drag,
+                      resize: view.resize,
+                      selectSlot: view.selectSlot,
+                    }
+              }
+              canSelectSlot={canSelectSlot}
+              onSelectSlot={handleSelectSlot}
+              className={
+                compact
+                  ? "h-full w-full"
+                  : view.fullHeight
+                    ? // Focus: fills the screen below the app bar and the block title.
+                      "h-[calc(100dvh-11rem)] min-h-[420px] w-full"
+                    : // On the board it shares the page, so the overview stays in reach.
+                      "h-[90vh] min-h-[570px] w-full"
+              }
+            >
+              {compact ? (
+                // In chat: just where you are and how to move - title, then ‹ Today ›.
+                <GanttNav className="flex-nowrap gap-1 py-1.5 ps-4 pe-2">
+                  <GanttTitle className="min-w-0 truncate text-sm" />
+                  <div className="grow" />
+                  <GanttNavPrev />
+                  <GanttNavToday />
+                  <GanttNavNext />
+                </GanttNav>
+              ) : (
+                // Settings live in the block's ⋯ menu; the bar keeps only navigation.
+                <GanttNav />
+              )}
+              <GanttView />
+            </Gantt>
+          ) : null}
         </div>
       </div>
     </div>

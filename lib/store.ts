@@ -54,6 +54,9 @@ type State = {
   highlightCardId?: string
   /** A step the chat is pointing at; the board Gantt selects and reveals it. */
   focusOp: { opId: string; reveal: boolean } | null
+  /** A person Load by person is pointing at; the board Gantt picks out their bars. */
+  focusPerson: string | null
+  setFocusPerson: (id: string | null) => void
   setFocusOp: (opId?: string, reveal?: boolean) => void
   /** A pending plan drawn on the board's Gantt (moved steps ghost their old place). */
   previewPlanId: string | null
@@ -340,6 +343,8 @@ export const useShop = create<State>((set, get) => {
     paletteOpen: false,
     paletteMode: "all",
     focusOp: null,
+    focusPerson: null,
+    setFocusPerson: (focusPerson) => set({ focusPerson }),
     setFocusOp: (opId, reveal = false) =>
       set({ focusOp: opId ? { opId, reveal } : null }),
     previewPlanId: null,

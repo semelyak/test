@@ -285,6 +285,8 @@ function GanttBar<TData = unknown>({
   const defaultProps = {
     type: "button" as const,
     "data-slot": "gantt-bar",
+    // Local addition: lets the host style or find one step's bar.
+    "data-event-id": String(event.id),
     "data-milestone": milestone || undefined,
     "data-all-day": occurrence.allDay || undefined,
     "data-recurring": occurrence.isRecurring || undefined,

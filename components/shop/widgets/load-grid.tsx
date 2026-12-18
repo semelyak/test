@@ -285,14 +285,23 @@ export function LoadGrid({
 function RowLabel({
   children,
   title,
+  rowId,
 }: {
   children: React.ReactNode
   title: string
+  /** The row's id: when it's a person, hovering picks out their bars on the Gantt. */
+  rowId?: string
 }) {
+  const isPerson = useShop(
+    (s) => rowId === "unassigned" || s.data.people.some((p) => p.id === rowId)
+  )
+  const setFocusPerson = useShop((s) => s.setFocusPerson)
   return (
     <div
       className={cn("flex h-8 min-w-0 items-center gap-2 pr-3 text-sm", PIN_L)}
       title={title}
+      onPointerEnter={() => isPerson && rowId && setFocusPerson(rowId)}
+      onPointerLeave={() => isPerson && setFocusPerson(null)}
     >
       {children}
     </div>
@@ -315,7 +324,7 @@ function PersonRow({
   const rowMax = Math.max(...row.cells.map((c) => c.booked), 1)
   return (
     <>
-      <RowLabel title={row.label}>
+      <RowLabel title={row.label} rowId={row.id}>
         <span className="truncate">{row.label}</span>
       </RowLabel>
       <WeekCell wk={wk} capped={row.capped} percent={percent} />
@@ -482,7 +491,7 @@ function UnassignedRow({
   const total = r1(row.cells.reduce((s, c) => s + c.booked, 0))
   return (
     <>
-      <RowLabel title={row.label}>
+      <RowLabel title={row.label} rowId={row.id}>
         <span className="truncate font-medium">{row.label}</span>
       </RowLabel>
       <div
